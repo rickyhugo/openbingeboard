@@ -161,10 +161,10 @@ export function FilterBar({
   return (
     <div className="z-30 shrink-0 border-b border-border/70 bg-background/85 backdrop-blur-xl">
       <div className="mx-auto max-w-7xl px-4 py-3">
-        <div className="flex flex-nowrap items-center gap-1.5 sm:flex-wrap sm:gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <form
             onSubmit={submitSearch}
-            className="relative min-w-0 flex-1 sm:min-w-52 md:max-w-sm"
+            className="relative w-full sm:w-auto sm:min-w-52 sm:flex-1 md:max-w-sm"
           >
             <MagnifyingGlass
               weight="bold"
