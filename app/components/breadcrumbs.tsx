@@ -5,12 +5,9 @@ export interface Crumb {
   to?: string;
 }
 
-export function Breadcrumbs({ items }: { items: Crumb[] }) {
+function CrumbTrail({ items }: { items: Crumb[] }) {
   return (
-    <nav
-      aria-label="Breadcrumb"
-      className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
-    >
+    <>
       {items.map((item, index) => {
         const last = index === items.length - 1;
         return (
@@ -29,6 +26,40 @@ export function Breadcrumbs({ items }: { items: Crumb[] }) {
           </span>
         );
       })}
+    </>
+  );
+}
+
+export function Breadcrumbs({ items }: { items: Crumb[] }) {
+  return (
+    <nav
+      aria-label="Breadcrumb"
+      className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
+    >
+      <CrumbTrail items={items} />
     </nav>
+  );
+}
+
+// Page-top breadcrumb bar. Render as the first child of <main> so it sticks
+// for the whole page, not just its parent section. The shell header above is
+// h-10 (md:h-16) at z-40, so the bar parks under it at z-30 and page content
+// scrolls beneath.
+export function StickyBreadcrumbs({
+  items,
+  maxW = "max-w-7xl",
+}: {
+  items: Crumb[];
+  maxW?: string;
+}) {
+  return (
+    <div className="sticky top-10 z-30 border-b border-border bg-card md:top-16">
+      <nav
+        aria-label="Breadcrumb"
+        className={`mx-auto flex ${maxW} flex-wrap items-center gap-1.5 px-4 py-2 text-xs text-muted-foreground`}
+      >
+        <CrumbTrail items={items} />
+      </nav>
+    </div>
   );
 }

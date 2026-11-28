@@ -1,6 +1,6 @@
 import { data, isRouteErrorResponse, Link } from "react-router";
 import { ArrowUpRight } from "@phosphor-icons/react/dist/ssr";
-import { Breadcrumbs } from "~/components/breadcrumbs";
+import { StickyBreadcrumbs } from "~/components/breadcrumbs";
 import { Badge } from "~/components/ui/badge";
 import { buttonVariants } from "~/components/ui/button";
 import { ScorePopover } from "~/components/score-popover";
@@ -65,12 +65,12 @@ export default function Title({ loaderData }: Route.ComponentProps) {
 
   return (
     <main>
+      <StickyBreadcrumbs
+        items={[{ label: "All titles", to: "/" }, { label: title.name }]}
+      />
+
       <section className="border-b border-border/70">
         <div className="mx-auto max-w-7xl px-4 pt-6 pb-10 md:pb-12">
-          <Breadcrumbs
-            items={[{ label: "All titles", to: "/" }, { label: title.name }]}
-          />
-
           <div className="mt-7 grid gap-8 md:grid-cols-[220px_1fr] lg:grid-cols-[260px_1fr] lg:gap-12">
             <div className="mx-auto w-full max-w-[220px] md:mx-0 md:max-w-none">
               <div className="aspect-[2/3] overflow-hidden border bg-muted">

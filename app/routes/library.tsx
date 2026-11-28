@@ -4,7 +4,7 @@ import {
   CheckCircle,
   Sparkle,
 } from "@phosphor-icons/react/dist/ssr";
-import { Breadcrumbs } from "~/components/breadcrumbs";
+import { StickyBreadcrumbs } from "~/components/breadcrumbs";
 import { LibraryGrid } from "~/components/library-grid";
 import { Button, buttonVariants } from "~/components/ui/button";
 import { useProfile } from "~/components/profile-provider";
@@ -48,16 +48,17 @@ export default function Library({ loaderData }: Route.ComponentProps) {
 
   return (
     <main>
+      <StickyBreadcrumbs
+        items={[
+          { label: "My profile", to: "/profile" },
+          { label: "Your library" },
+          { label },
+        ]}
+      />
+
       <section className="border-b border-border/70">
-        <div className="mx-auto max-w-7xl px-4 pt-10 pb-8 md:pt-12">
-          <Breadcrumbs
-            items={[
-              { label: "My profile", to: "/profile" },
-              { label: "Your library" },
-              { label },
-            ]}
-          />
-          <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
+        <div className="mx-auto max-w-7xl px-4 pt-6 pb-8 md:pt-8">
+          <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <h1 className="text-xl font-semibold tracking-tight">{label}</h1>
               <p className="mt-2 text-sm text-muted-foreground">
