@@ -604,7 +604,9 @@ export function FilterBar({
                 key={chip.key}
                 type="button"
                 onClick={() => apply(chip.clear)}
-                className="inline-flex h-6 items-center gap-1 border border-border bg-card px-2.5 text-[11px] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
+                className={`${
+                  chip.key.startsWith("provider-") ? "hidden sm:" : ""
+                }inline-flex h-6 items-center gap-1 border border-border bg-card px-2.5 text-[11px] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground`}
               >
                 {chip.label}
                 <X weight="bold" className="size-3 opacity-50" />
