@@ -13,6 +13,7 @@ import {
 } from "@phosphor-icons/react/dist/ssr";
 import { Button, buttonVariants } from "~/components/ui/button";
 import { authClient } from "~/lib/auth-client";
+import { cn } from "cn";
 import { Brand } from "~/components/brand";
 import { CountrySelect } from "~/components/country-select";
 import { ThemeToggle } from "~/components/theme-toggle";
@@ -192,7 +193,9 @@ export function AppSidebar({
                   </SidebarMenuItem>
                 ))}
                 <SidebarMenuItem>
-                  <SidebarMenuButton render={<Link to="/profile#saved" />}>
+                  <SidebarMenuButton
+                    render={<Link to="/profile/preferences#saved" />}
+                  >
                     Manage views
                   </SidebarMenuButton>
                 </SidebarMenuItem>
@@ -211,7 +214,10 @@ export function AppSidebar({
           <div className="flex items-center gap-1">
             <Link
               to="/profile"
-              className="flex min-w-0 flex-1 items-center gap-2 rounded-none p-1.5 text-left transition-colors hover:bg-sidebar-accent"
+              className={cn(
+                "flex min-w-0 flex-1 items-center gap-2 rounded-none p-1.5 text-left transition-colors hover:bg-sidebar-accent",
+                pathname.startsWith("/profile") && "bg-sidebar-accent",
+              )}
             >
               <span className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold text-foreground">
                 {initial}
