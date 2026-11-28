@@ -158,34 +158,9 @@ export default function Home({ loaderData }: Route.ComponentProps) {
 
   return (
     <main className="flex min-h-0 flex-1 flex-col">
-      {active ? (
-        <section className="shrink-0 border-b border-border/70">
-          <div className="mx-auto max-w-7xl px-4 py-5">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <h1 className="text-xl font-semibold tracking-tight">
-                Results in {countryName(country)}
-              </h1>
-              <p className="text-[11px] text-muted-foreground">
-                {enhanced
-                  ? `${enhanced.titles.length} matches`
-                  : `${result.total} ${result.total === 1 ? "title" : "titles"}`}
-              </p>
-            </div>
-          </div>
-        </section>
-      ) : (
-        <section className="shrink-0 border-b border-border/70">
-          <div className="mx-auto max-w-7xl px-4 py-6">
-            <h1 className="text-xl font-semibold tracking-tight">
-              Films and series available in {countryName(country)}
-            </h1>
-            <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-              Stream, rent, or buy, with IMDb, Rotten Tomatoes, and Metacritic
-              scores in one place.
-            </p>
-          </div>
-        </section>
-      )}
+      <h1 className="sr-only">
+        Films and series available in {countryName(country)}
+      </h1>
 
       <FilterBar filters={filters} providers={providers} genres={genres} />
 
@@ -195,13 +170,15 @@ export default function Home({ loaderData }: Route.ComponentProps) {
             <p className="eyebrow">
               {active ? "Filtered" : "All titles"} / {sorted}
             </p>
-            <p className="font-mono text-[10px] text-muted-foreground">
-              {refining
-                ? "refining results…"
-                : enhanced
-                  ? `${enhanced.titles.length} matches for your description`
-                  : `page ${filters.page} of ${result.pageCount}`}
-            </p>
+            {refining ? (
+              <p className="font-mono text-[10px] text-muted-foreground">
+                refining results…
+              </p>
+            ) : enhanced ? (
+              <p className="font-mono text-[10px] text-muted-foreground">
+                {enhanced.titles.length} matches for your description
+              </p>
+            ) : null}
           </div>
 
           {enhanced?.reference ? (
