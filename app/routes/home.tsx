@@ -16,7 +16,6 @@ import { countryName } from "~/lib/countries";
 import {
   hasActiveFilters,
   parseFilters,
-  SORT_LABELS,
   toSearchParams,
   type Filters,
 } from "~/lib/filters";
@@ -72,6 +71,21 @@ export async function loader({ request }: Route.LoaderArgs) {
   return { filters, country, providers, genres, result };
 }
 
+function queryNeedsMeaning(
+  q: string,
+  constraints: ReturnType<typeof parseQueryConstraints>,
+  keywordCount: number,
+): boolean {
+  return (
+    constraints.text.length >= 3 &&
+    (constraints.reference !== null ||
+      constraints.minRating > 0 ||
+      constraints.decade !== undefined ||
+      keywordCount <= 3 ||
+      q.split(/\s+/).filter(Boolean).length >= 5)
+  );
+}
+
 function pageHref(filters: Filters, page: number): string {
   const params = toSearchParams(filters, { page });
   const query = params.toString();
@@ -81,42 +95,35 @@ function pageHref(filters: Filters, page: number): string {
 export default function Home({ loaderData }: Route.ComponentProps) {
   const { filters, country, providers, genres, result } = loaderData;
   const active = hasActiveFilters(filters);
-  const sorted = SORT_LABELS[filters.sort];
   const location = useLocation();
 
-  const [enhanced, setEnhanced] = useState<SemanticResult | null>(null);
-  const [refining, setRefining] = useState(false);
+  const q = new URLSearchParams(location.search).get("q")?.trim() ?? "";
+  const constraints = parseQueryConstraints(q);
 
-  // Keyword results come from the full-text index on the server. When a query
-  // reads like a description, the browser re-ranks it by meaning once the
-  // local model is ready.
+  // A query reads like a description when it names a title, carries
+  // constraints, or is long enough. Few keyword results also trigger
+  // meaning-based re-ranking.
+  const needsMeaning = queryNeedsMeaning(q, constraints, result.titles.length);
+
+  const [search, setSearch] = useState<{
+    q: string;
+    enhanced: SemanticResult | null;
+    failed: boolean;
+  }>({ q: "", enhanced: null, failed: false });
+  // Reset per query during render so a previous query's results can never
+  // render under a new one.
+  if (search.q !== q) setSearch({ q, enhanced: null, failed: false });
+
+  const enhanced = search.q === q ? search.enhanced : null;
+  const searching = needsMeaning && !enhanced && !search.failed;
+
+  // Keyword results come from the full-text index on the server. When the
+  // query reads like a description, the browser re-ranks it by meaning once
+  // the local model is ready.
   useEffect(() => {
-    const q = new URLSearchParams(location.search).get("q")?.trim() ?? "";
-    if (!q) {
-      setEnhanced(null);
-      setRefining(false);
-      return;
-    }
-
-    const constraints = parseQueryConstraints(q);
-    if (constraints.text.length < 3) return;
-
-    const needsMeaning =
-      constraints.reference !== null ||
-      constraints.minRating > 0 ||
-      constraints.decade !== undefined ||
-      result.titles.length <= 3 ||
-      q.split(/\s+/).filter(Boolean).length >= 5;
-
-    if (!needsMeaning) {
-      setEnhanced(null);
-      setRefining(false);
-      return;
-    }
+    if (!searching) return;
 
     let cancelled = false;
-    setRefining(true);
-
     (async () => {
       try {
         const vector = await embedQuery(constraints.text);
@@ -137,13 +144,16 @@ export default function Home({ loaderData }: Route.ComponentProps) {
             services: filters.providers,
           }),
         });
-        if (!response.ok) return;
+        if (!response.ok) throw new Error("meaning-based search unavailable");
         const data = (await response.json()) as SemanticResult;
-        if (!cancelled) setEnhanced(data);
+        if (!cancelled) {
+          setSearch((s) => (s.q === q ? { ...s, enhanced: data } : s));
+        }
       } catch {
         // The exact matches stay up when meaning-based ranking is unavailable.
-      } finally {
-        if (!cancelled) setRefining(false);
+        if (!cancelled) {
+          setSearch((s) => (s.q === q ? { ...s, failed: true } : s));
+        }
       }
     })();
 
@@ -164,22 +174,17 @@ export default function Home({ loaderData }: Route.ComponentProps) {
 
       <FilterBar filters={filters} providers={providers} genres={genres} />
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable_both-edges]">
         <section className="mx-auto max-w-7xl px-4 py-6">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <p className="eyebrow">
-              {active ? "Filtered" : "All titles"} / {sorted}
+          {searching ? (
+            <p className="font-mono text-[10px] text-muted-foreground">
+              refining results…
             </p>
-            {refining ? (
-              <p className="font-mono text-[10px] text-muted-foreground">
-                refining results…
-              </p>
-            ) : enhanced ? (
-              <p className="font-mono text-[10px] text-muted-foreground">
-                {enhanced.titles.length} matches for your description
-              </p>
-            ) : null}
-          </div>
+          ) : enhanced && enhanced.titles.length > 0 ? (
+            <p className="font-mono text-[10px] text-muted-foreground">
+              {enhanced.titles.length} matches for your description
+            </p>
+          ) : null}
 
           {enhanced?.reference ? (
             <p className="mt-2 text-xs text-muted-foreground">
@@ -194,33 +199,49 @@ export default function Home({ loaderData }: Route.ComponentProps) {
           ) : null}
 
           {titles.length === 0 ? (
-            <div className="mt-6 flex flex-col items-start gap-4 border border-dashed border-border bg-card/40 p-8 md:p-12">
-              <span className="grid size-11 place-items-center bg-muted text-muted-foreground">
-                <MagnifyingGlass weight="regular" className="size-5" />
-              </span>
-              <div>
-                <p className="text-base font-semibold">
-                  {refining
-                    ? "No exact matches."
-                    : enhanced
+            searching ? (
+              <div className="mt-6 flex flex-col items-start gap-4 border border-dashed border-border bg-card/40 p-8 md:p-12">
+                <span className="grid size-11 place-items-center bg-muted text-muted-foreground">
+                  <MagnifyingGlass
+                    weight="regular"
+                    className="size-5 animate-pulse"
+                  />
+                </span>
+                <div>
+                  <p className="text-base font-semibold">
+                    Finding close matches.
+                  </p>
+                  <p className="mt-1 max-w-md text-sm leading-6 text-muted-foreground">
+                    This can take a moment on first use.
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-6 flex flex-col items-start gap-4 border border-dashed border-border bg-card/40 p-8 md:p-12">
+                <span className="grid size-11 place-items-center bg-muted text-muted-foreground">
+                  <MagnifyingGlass weight="regular" className="size-5" />
+                </span>
+                <div>
+                  <p className="text-base font-semibold">
+                    {enhanced
                       ? "No close matches."
                       : active
                         ? "Nothing matches those filters."
                         : "No titles for " + countryName(country) + " yet."}
-                </p>
-                <p className="mt-1 max-w-md text-sm leading-6 text-muted-foreground">
-                  {refining
-                    ? "Looking for close matches. This can take a moment on first use."
-                    : "Try a broader description, a wider rating range, or choose another country in the sidebar."}
-                </p>
+                  </p>
+                  <p className="mt-1 max-w-md text-sm leading-6 text-muted-foreground">
+                    Try a broader description, a wider rating range, or choose
+                    another country in the sidebar.
+                  </p>
+                </div>
+                <Link
+                  to="/"
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  Clear filters
+                </Link>
               </div>
-              <Link
-                to="/"
-                className={buttonVariants({ variant: "outline", size: "sm" })}
-              >
-                Clear filters
-              </Link>
-            </div>
+            )
           ) : (
             <div className="mt-5 grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
               {titles.map((title) => (
