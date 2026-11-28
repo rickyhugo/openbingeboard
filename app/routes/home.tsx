@@ -12,6 +12,7 @@ import { EMBEDDING_MODEL, EMBEDDING_MODEL_KEY } from "~/lib/ai/embedding";
 import { embedQuery } from "~/lib/ai/embedding-client";
 import { parseQueryConstraints } from "~/lib/ai/query";
 import { countryFromRequest } from "~/lib/country.server";
+import type { SearchStatus } from "~/components/filter-bar";
 import { countryName } from "~/lib/countries";
 import {
   hasActiveFilters,
@@ -117,6 +118,21 @@ export default function Home({ loaderData }: Route.ComponentProps) {
   const enhanced = search.q === q ? search.enhanced : null;
   const searching = needsMeaning && !enhanced && !search.failed;
 
+  const status: SearchStatus | undefined = searching
+    ? { kind: "refining" }
+    : enhanced && (enhanced.titles.length > 0 || enhanced.reference)
+      ? {
+          kind: "done",
+          count: enhanced.titles.length,
+          anchor: enhanced.reference
+            ? {
+                id: enhanced.reference.id,
+                name: enhanced.reference.name,
+              }
+            : undefined,
+        }
+      : undefined;
+
   // Keyword results come from the full-text index on the server. When the
   // query reads like a description, the browser re-ranks it by meaning once
   // the local model is ready.
@@ -172,49 +188,27 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         Films and series available in {countryName(country)}
       </h1>
 
-      <FilterBar filters={filters} providers={providers} genres={genres} />
+      <FilterBar
+        filters={filters}
+        providers={providers}
+        genres={genres}
+        status={status}
+      />
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable_both-edges]">
         <section className="mx-auto max-w-7xl px-4 py-6">
-          {searching ? (
-            <p className="font-mono text-[10px] text-muted-foreground">
-              refining results…
-            </p>
-          ) : enhanced && enhanced.titles.length > 0 ? (
-            <p className="font-mono text-[10px] text-muted-foreground">
-              {enhanced.titles.length} matches for your description
-            </p>
-          ) : null}
-
-          {enhanced?.reference ? (
-            <p className="mt-2 text-xs text-muted-foreground">
-              Anchored to{" "}
-              <Link
-                to={"/title/" + encodeURIComponent(enhanced.reference.id)}
-                className="font-medium text-foreground underline underline-offset-4"
-              >
-                {enhanced.reference.name}
-              </Link>
-            </p>
-          ) : null}
-
           {titles.length === 0 ? (
             searching ? (
-              <div className="mt-6 flex flex-col items-start gap-4 border border-dashed border-border bg-card/40 p-8 md:p-12">
-                <span className="grid size-11 place-items-center bg-muted text-muted-foreground">
-                  <MagnifyingGlass
-                    weight="regular"
-                    className="size-5 animate-pulse"
-                  />
-                </span>
-                <div>
-                  <p className="text-base font-semibold">
-                    Finding close matches.
-                  </p>
-                  <p className="mt-1 max-w-md text-sm leading-6 text-muted-foreground">
-                    This can take a moment on first use.
-                  </p>
-                </div>
+              <div
+                aria-hidden
+                className="mt-5 grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6"
+              >
+                {Array.from({ length: 12 }, (_, i) => (
+                  <div key={i} className="flex flex-col gap-2">
+                    <div className="aspect-[2/3] w-full animate-pulse bg-muted" />
+                    <div className="h-3 w-3/4 animate-pulse bg-muted" />
+                  </div>
+                ))}
               </div>
             ) : (
               <div className="mt-6 flex flex-col items-start gap-4 border border-dashed border-border bg-card/40 p-8 md:p-12">

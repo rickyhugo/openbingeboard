@@ -41,6 +41,10 @@ import type { ProviderRow } from "~/server/queries.server";
 
 const RATING_OPTIONS = [9, 8, 7, 6];
 
+export type SearchStatus =
+  | { kind: "refining" }
+  | { kind: "done"; count: number; anchor?: { id: string; name: string } };
+
 const KINDS = [
   { value: "all", label: "All", icon: SquaresFour },
   { value: "movie", label: "Films", icon: FilmSlate },
@@ -51,10 +55,12 @@ export function FilterBar({
   filters,
   providers,
   genres,
+  status,
 }: {
   filters: Filters;
   providers: readonly ProviderRow[];
   genres: readonly GenreRow[];
+  status?: SearchStatus;
 }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -620,6 +626,42 @@ export function FilterBar({
             </Link>
           </div>
         ) : null}
+
+        <div
+          className={`grid transition-[grid-template-rows,opacity] duration-200 ${
+            status ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+          }`}
+        >
+          <div className="overflow-hidden">
+            {status ? (
+              <div
+                role="status"
+                className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1"
+              >
+                {status.kind === "refining" ? (
+                  <p className="font-mono text-[10px] text-muted-foreground">
+                    refining results…
+                  </p>
+                ) : status.count > 0 ? (
+                  <p className="font-mono text-[10px] text-muted-foreground">
+                    {status.count} matches for your description
+                  </p>
+                ) : null}
+                {status.kind === "done" && status.anchor ? (
+                  <p className="text-xs text-muted-foreground">
+                    Anchored to{" "}
+                    <Link
+                      to={"/title/" + encodeURIComponent(status.anchor.id)}
+                      className="font-medium text-foreground underline underline-offset-4"
+                    >
+                      {status.anchor.name}
+                    </Link>
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        </div>
       </div>
     </div>
   );
