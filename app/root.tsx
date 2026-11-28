@@ -10,8 +10,6 @@ import {
   useLocation,
 } from "react-router";
 import { AppSidebar } from "~/components/app-sidebar";
-import { AuthActions } from "~/components/auth-actions";
-import { Brand } from "~/components/brand";
 import { ProfileProvider } from "~/components/profile-provider";
 import { buttonVariants } from "~/components/ui/button";
 import { SidebarProvider, SidebarTrigger } from "~/components/ui/sidebar";
@@ -71,12 +69,8 @@ export async function loader({ request }: Route.LoaderArgs) {
 
 function Header() {
   return (
-    <header className="sticky top-0 z-40 flex h-16 shrink-0 items-center gap-3 border-b border-border/80 bg-card/80 px-4 backdrop-blur-xl">
+    <header className="sticky top-0 z-40 flex h-10 shrink-0 items-center border-b border-border/80 bg-card/80 px-3 backdrop-blur-xl md:h-16 md:px-4">
       <SidebarTrigger />
-      <Brand className="md:hidden" wordmarkClassName="text-lg sm:text-xl" />
-      <div className="ml-auto flex shrink-0 items-center gap-1.5">
-        <AuthActions />
-      </div>
     </header>
   );
 }
@@ -146,7 +140,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   className={
                     isCatalogue
                       ? "flex min-h-0 flex-1 flex-col overflow-hidden"
-                      : "min-h-[calc(100dvh-4rem)] flex-1"
+                      : "min-h-[calc(100dvh-2.5rem)] flex-1 md:min-h-[calc(100dvh-4rem)]"
                   }
                 >
                   {children}
