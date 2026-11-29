@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import {
   ArrowLeft,
@@ -97,6 +97,16 @@ export default function Home({ loaderData }: Route.ComponentProps) {
   const { filters, country, providers, genres, result } = loaderData;
   const active = hasActiveFilters(filters);
   const location = useLocation();
+  const scrollerRef = useRef<HTMLDivElement>(null);
+
+  // The results grid scrolls an inner container, so <ScrollRestoration>'s
+  // window-level restore does not cover it. Restore by exact list URL.
+  const scrollKey = "grid:" + location.pathname + location.search;
+  useEffect(() => {
+    const el = scrollerRef.current;
+    const saved = sessionStorage.getItem(scrollKey);
+    if (el && saved) el.scrollTop = Number(saved);
+  }, [scrollKey]);
 
   const q = new URLSearchParams(location.search).get("q")?.trim() ?? "";
   const constraints = parseQueryConstraints(q);
@@ -195,7 +205,16 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         status={status}
       />
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable_both-edges]">
+      <div
+        ref={scrollerRef}
+        onScroll={(event) => {
+          sessionStorage.setItem(
+            scrollKey,
+            String(event.currentTarget.scrollTop),
+          );
+        }}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable_both-edges]"
+      >
         <section className="mx-auto max-w-7xl px-4 py-6">
           {titles.length === 0 ? (
             searching ? (

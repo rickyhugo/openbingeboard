@@ -1,5 +1,5 @@
-import { data, isRouteErrorResponse, Link } from "react-router";
-import { ArrowUpRight } from "@phosphor-icons/react/dist/ssr";
+import { data, isRouteErrorResponse, Link, useLocation } from "react-router";
+import { ArrowLeft, ArrowUpRight } from "@phosphor-icons/react/dist/ssr";
 import { StickyBreadcrumbs } from "~/components/breadcrumbs";
 import { Badge } from "~/components/ui/badge";
 import { buttonVariants } from "~/components/ui/button";
@@ -33,6 +33,20 @@ export function meta({ loaderData }: Route.MetaArgs) {
   ];
 }
 
+// Chip label for the referrer list, derived from its URL. One pure
+// function so every rule stays in one place.
+function backLabel(from: string): string {
+  const url = new URL(from, "http://localhost");
+  if (url.pathname === "/library/watched") return "Back to Watched";
+  if (url.pathname === "/library/want") return "Back to Want to watch";
+  const kind = url.searchParams.get("kind");
+  if (kind === "movie") return "Back to film results";
+  if (kind === "series") return "Back to series results";
+  if (url.searchParams.get("q")) return "Back to search results";
+  if (url.searchParams.get("providers")) return "Back to your services";
+  return "Back to results";
+}
+
 export async function loader({ params, request }: Route.LoaderArgs) {
   const country = countryFromRequest(request);
   const title = await cached(`title:${country}:${params.id}`, 60_000, () =>
@@ -55,6 +69,33 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 
 export default function Title({ loaderData }: Route.ComponentProps) {
   const { title, stats, country } = loaderData;
+  const location = useLocation();
+  const from = (location.state as { from?: string } | null)?.from;
+  // Only list routes earn the chip; direct and title-to-title arrivals
+  // get nothing. List = any in-app path that is not a title page.
+  const fromList =
+    typeof from === "string" &&
+    from.startsWith("/") &&
+    !from.startsWith("/title/")
+      ? from
+      : undefined;
+  const trailKind = fromList
+    ? new URL(fromList, "http://localhost").searchParams.get("kind")
+    : null;
+  // Location-based trail, not history: the hierarchy is always
+  // Catalogue / [Films | Series] / Title.
+  const crumbs = [
+    { label: "Catalogue", to: "/" },
+    ...(trailKind === "movie" || trailKind === "series"
+      ? [
+          {
+            label: trailKind === "movie" ? "Films" : "Series",
+            to: "/?kind=" + trailKind,
+          },
+        ]
+      : []),
+    { label: title.name },
+  ];
   const poster = posterUrl(title.posterPath, "w500");
   const runtime = formatRuntime(title.runtime);
   const imdb = imdbUrl(title.imdbId);
@@ -65,9 +106,20 @@ export default function Title({ loaderData }: Route.ComponentProps) {
 
   return (
     <main>
-      <StickyBreadcrumbs
-        items={[{ label: "All titles", to: "/" }, { label: title.name }]}
-      />
+      {fromList ? (
+        <div className="mx-auto max-w-7xl px-4 pt-4">
+          {/* Referrer chip lives outside the breadcrumb nav on purpose:
+              it is a history shortcut, not part of the hierarchy. */}
+          <Link
+            to={fromList}
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            <ArrowLeft weight="bold" className="size-3.5" />
+            {backLabel(fromList)}
+          </Link>
+        </div>
+      ) : null}
+      <StickyBreadcrumbs items={crumbs} />
 
       <section className="border-b border-border/70">
         <div className="mx-auto max-w-7xl px-4 pt-6 pb-10 md:pb-12">

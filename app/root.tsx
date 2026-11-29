@@ -150,7 +150,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           )}
         </ProfileProvider>
 
-        <ScrollRestoration />
+        <ScrollRestoration getKey={(location) => location.pathname} />
         <Scripts />
       </body>
     </html>

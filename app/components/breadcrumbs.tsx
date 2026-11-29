@@ -21,7 +21,12 @@ function CrumbTrail({ items }: { items: Crumb[] }) {
                 {item.label}
               </Link>
             ) : (
-              <span className="font-medium text-foreground">{item.label}</span>
+              <span
+                {...(last ? { "aria-current": "page" as const } : {})}
+                className="font-medium text-foreground"
+              >
+                {item.label}
+              </span>
             )}
           </span>
         );

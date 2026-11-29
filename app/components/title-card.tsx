@@ -1,4 +1,4 @@
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { Badge } from "~/components/ui/badge";
 import { ProviderChip } from "~/components/provider-chip";
 import { RatingBadge } from "~/components/rating-badge";
@@ -12,6 +12,7 @@ export function TitleCard({
   title: TitleRow;
   offers: OfferRow[];
 }) {
+  const location = useLocation();
   const poster = posterUrl(title.posterPath);
   const uniqueProviders = offers.filter(
     (offer, index, all) =>
@@ -22,6 +23,7 @@ export function TitleCard({
     <Link
       to={`/title/${encodeURIComponent(title.id)}`}
       prefetch="intent"
+      state={{ from: location.pathname + location.search }}
       className="group block focus-visible:outline-none"
     >
       <div className="relative aspect-[2/3] overflow-hidden border bg-muted">
