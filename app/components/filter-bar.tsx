@@ -201,7 +201,7 @@ export function FilterBar({
             </button>
           </form>
 
-          <div className="flex h-9 items-center border border-border bg-card/60 p-0.5">
+          <div className="flex h-8 items-center border border-border bg-card/60 p-0">
             {KINDS.map((option) => (
               <button
                 key={option.value}
@@ -211,7 +211,7 @@ export function FilterBar({
                 aria-label={option.label}
                 title={option.label}
                 className={cn(
-                  "flex h-8 w-7 items-center justify-center px-0 text-[11px] font-medium transition-colors sm:w-auto sm:px-3",
+                  "flex h-7 w-7 items-center justify-center px-0 text-[11px] font-medium transition-colors sm:w-auto sm:px-3",
                   filters.kind === option.value
                     ? "bg-foreground text-background shadow-sm"
                     : "text-muted-foreground hover:text-foreground",
@@ -226,7 +226,7 @@ export function FilterBar({
           <Button
             type="button"
             variant="outline"
-            size="sm"
+            size="default"
             className="hidden px-2 sm:inline-flex sm:px-2.5"
             disabled={!hydrated || myServices.length === 0}
             title={
@@ -250,7 +250,7 @@ export function FilterBar({
               type="button"
               title="Streaming services"
               className={cn(
-                buttonVariants({ variant: "outline", size: "sm" }),
+                buttonVariants({ variant: "outline", size: "default" }),
                 "px-2 sm:px-2.5",
                 myServicesActive && "border-foreground/40 bg-muted",
               )}
@@ -359,7 +359,7 @@ export function FilterBar({
               type="button"
               title="Filters"
               className={cn(
-                buttonVariants({ variant: "outline", size: "sm" }),
+                buttonVariants({ variant: "outline", size: "default" }),
                 "px-2 sm:px-2.5",
               )}
             >
@@ -554,7 +554,7 @@ export function FilterBar({
               disabled={!hydrated}
               title="Save this view"
               className={cn(
-                buttonVariants({ variant: "ghost", size: "sm" }),
+                buttonVariants({ variant: "ghost", size: "default" }),
                 "px-2 sm:px-2.5",
               )}
             >
@@ -591,7 +591,7 @@ export function FilterBar({
             <Button
               type="button"
               variant="ghost"
-              size="sm"
+              size="default"
               title="Clear filters"
               aria-label="Clear filters"
               onClick={() => navigate("/")}
