@@ -2,14 +2,11 @@ import { Link, useLocation } from "react-router";
 import {
   BookmarkSimple,
   CheckCircle,
-  FilmSlate,
   Gear,
   GithubLogo,
   Info,
-  PlayCircle,
   SignOut,
   SquaresFour,
-  Television,
 } from "@phosphor-icons/react/dist/ssr";
 import { Button, buttonVariants } from "~/components/ui/button";
 import { authClient } from "~/lib/auth-client";
@@ -35,7 +32,6 @@ import { useProfile } from "~/components/profile-provider";
 import type { ProviderRow } from "~/server/queries.server";
 
 export function AppSidebar({
-  providers,
   theme,
 }: {
   providers: readonly ProviderRow[];
@@ -43,19 +39,7 @@ export function AppSidebar({
 }) {
   const { state, user, reset } = useProfile();
   const location = useLocation();
-  const params = new URLSearchParams(location.search);
-  const kind = params.get("kind");
   const pathname = location.pathname;
-
-  const selectedServices = state.services
-    .map((id) => providers.find((provider) => provider.id === id))
-    .filter((provider): provider is ProviderRow => provider !== undefined)
-    .sort((a, b) => a.name.localeCompare(b.name));
-  const servicesQuery =
-    selectedServices.length > 0
-      ? "/?providers=" +
-        selectedServices.map((provider) => provider.id).join(",")
-      : "/";
 
   const authNext = encodeURIComponent(
     pathname === "/" || pathname === "/login"
@@ -65,6 +49,11 @@ export function AppSidebar({
   const initial = user
     ? (user.name || user.email || "?").slice(0, 1).toUpperCase()
     : "";
+
+  const isCatalogueActive = pathname === "/" || pathname.startsWith("/title");
+  const isWatchedActive = pathname === "/library/watched";
+  const isWantActive = pathname === "/library/want";
+  const isServicesActive = pathname === "/services";
 
   async function signOut() {
     await authClient.signOut().catch(() => {});
@@ -85,38 +74,21 @@ export function AppSidebar({
         </SidebarGroup>
 
         <SidebarGroup className="p-2">
-          <SidebarGroupLabel>Catalogue</SidebarGroupLabel>
+          <SidebarGroupLabel>Browse</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu className="gap-0.5">
               <SidebarMenuItem>
                 <SidebarMenuButton
-                  isActive={
-                    (pathname === "/" || pathname.startsWith("/title")) &&
-                    kind !== "movie" &&
-                    kind !== "series"
+                  isActive={isCatalogueActive}
+                  render={
+                    <Link
+                      to="/"
+                      aria-current={isCatalogueActive ? "page" : undefined}
+                    />
                   }
-                  render={<Link to="/" />}
                 >
                   <SquaresFour weight="bold" />
-                  All titles
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  isActive={pathname === "/" && kind === "movie"}
-                  render={<Link to="/?kind=movie" />}
-                >
-                  <FilmSlate weight="bold" />
-                  Films
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  isActive={pathname === "/" && kind === "series"}
-                  render={<Link to="/?kind=series" />}
-                >
-                  <Television weight="bold" />
-                  Series
+                  Catalogue
                 </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>
@@ -129,8 +101,13 @@ export function AppSidebar({
             <SidebarMenu className="gap-0.5">
               <SidebarMenuItem>
                 <SidebarMenuButton
-                  isActive={pathname === "/library/watched"}
-                  render={<Link to="/library/watched" />}
+                  isActive={isWatchedActive}
+                  render={
+                    <Link
+                      to="/library/watched"
+                      aria-current={isWatchedActive ? "page" : undefined}
+                    />
+                  }
                 >
                   <CheckCircle weight="bold" />
                   Watched
@@ -139,8 +116,13 @@ export function AppSidebar({
               </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton
-                  isActive={pathname === "/library/want"}
-                  render={<Link to="/library/want" />}
+                  isActive={isWantActive}
+                  render={
+                    <Link
+                      to="/library/want"
+                      aria-current={isWantActive ? "page" : undefined}
+                    />
+                  }
                 >
                   <BookmarkSimple weight="bold" />
                   Want to watch
@@ -152,26 +134,21 @@ export function AppSidebar({
         </SidebarGroup>
 
         <SidebarGroup className="p-2">
-          <SidebarGroupLabel>Your services</SidebarGroupLabel>
+          <SidebarGroupLabel>Services</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu className="gap-0.5">
-              {selectedServices.length > 0 ? (
-                <SidebarMenuItem>
-                  <SidebarMenuButton render={<Link to={servicesQuery} />}>
-                    <PlayCircle weight="bold" />
-                    Browse my services
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ) : null}
               <SidebarMenuItem>
                 <SidebarMenuButton
-                  isActive={pathname === "/services"}
-                  render={<Link to="/services" />}
+                  isActive={isServicesActive}
+                  render={
+                    <Link
+                      to="/services"
+                      aria-current={isServicesActive ? "page" : undefined}
+                    />
+                  }
                 >
                   <Gear weight="bold" />
-                  {selectedServices.length > 0
-                    ? "Manage services"
-                    : "Choose services"}
+                  Manage services
                 </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>
@@ -188,6 +165,7 @@ export function AppSidebar({
                     <SidebarMenuButton
                       render={<Link to={"/" + filter.query} />}
                     >
+                      <BookmarkSimple weight="bold" />
                       <span className="truncate">{filter.name}</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
