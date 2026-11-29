@@ -1,4 +1,4 @@
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { AccountPanel } from "~/components/account-panel";
 import { useProfile } from "~/components/profile-provider";
 import { buttonVariants } from "~/components/ui/button";
@@ -10,6 +10,10 @@ export function meta() {
 
 export default function ProfileAccount() {
   const profile = useProfile();
+  const location = useLocation();
+  // Send the user back to the page they came from after sign-in.
+  const signInTo =
+    "/login?mode=signin&next=" + encodeURIComponent(location.pathname);
 
   if (!profile.hydrated) {
     return <p className="text-sm text-muted-foreground">Loading...</p>;
@@ -24,7 +28,7 @@ export default function ProfileAccount() {
             Sign in to manage your account details.
           </p>
         </div>
-        <Link to="/login" className={buttonVariants({ size: "sm" })}>
+        <Link to={signInTo} className={buttonVariants({ size: "sm" })}>
           Sign in
         </Link>
       </div>

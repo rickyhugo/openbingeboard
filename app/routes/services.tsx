@@ -55,16 +55,9 @@ export default function Services() {
   }
 
   return (
-    <>
-      <StickyBreadcrumbs
-        maxW="max-w-6xl"
-        items={[
-          { label: "My profile", to: "/profile" },
-          { label: "Your services" },
-        ]}
-      />
-      <main className="mx-auto max-w-6xl px-4 py-10 md:py-12">
-        <header className="flex flex-wrap items-end justify-between gap-4">
+    <main className="flex min-h-0 flex-1 flex-col">
+      <header className="mx-auto w-full max-w-6xl px-4 pt-10 md:pt-12">
+        <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-xl font-semibold tracking-tight">
               Your services
@@ -79,9 +72,19 @@ export default function Services() {
               Browse {selected.length > 0 ? "my services" : "catalogue"}
             </Link>
           </div>
-        </header>
+        </div>
+      </header>
 
-        <section className="mt-10">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable_both-edges]">
+        <StickyBreadcrumbs
+          topClassName="top-0"
+          maxW="max-w-6xl"
+          items={[
+            { label: "My profile", to: "/profile" },
+            { label: "Your services" },
+          ]}
+        />
+        <section className="mx-auto max-w-6xl px-4 pb-10 pt-10 md:pb-12">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 className="text-sm font-semibold">All services</h2>
@@ -151,7 +154,7 @@ export default function Services() {
             </div>
           )}
         </section>
-      </main>
-    </>
+      </div>
+    </main>
   );
 }

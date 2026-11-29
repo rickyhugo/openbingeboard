@@ -1,4 +1,4 @@
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import {
   ArrowRight,
   BookmarkSimple,
@@ -30,6 +30,10 @@ const library = [
 
 export default function ProfileIndex() {
   const profile = useProfile();
+  const location = useLocation();
+  // Send the user back to the page they came from after sign-in.
+  const signInTo =
+    "/login?mode=signin&next=" + encodeURIComponent(location.pathname);
 
   return (
     <div className="space-y-10">
@@ -43,7 +47,7 @@ export default function ProfileIndex() {
               Sign in to sync your library, services, and saved views.
             </p>
           </div>
-          <Link to="/login" className={buttonVariants({ size: "sm" })}>
+          <Link to={signInTo} className={buttonVariants({ size: "sm" })}>
             Sign in
           </Link>
         </div>

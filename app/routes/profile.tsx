@@ -1,8 +1,7 @@
-import { Link, NavLink, Outlet, redirect, useLocation } from "react-router";
+import { NavLink, Outlet, redirect, useLocation } from "react-router";
 import { Gear, Palette, UserCircle } from "@phosphor-icons/react/dist/ssr";
 import { Breadcrumbs } from "~/components/breadcrumbs";
 import { useProfile } from "~/components/profile-provider";
-import { buttonVariants } from "~/components/ui/button";
 import { cn } from "cn";
 import type { Route } from "./+types/profile";
 
@@ -60,8 +59,8 @@ export default function ProfileLayout() {
     : [{ label: "Profile" }];
 
   return (
-    <main>
-      <div className="mx-auto max-w-6xl px-4 py-8 md:py-10">
+    <main className="flex min-h-0 flex-1 flex-col">
+      <div className="mx-auto w-full max-w-6xl px-4 pt-8 md:pt-10">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <Breadcrumbs items={crumbs} />
@@ -76,19 +75,18 @@ export default function ProfileLayout() {
                 : "Loading..."}
             </p>
           </div>
-          {profile.hydrated && !profile.user ? (
-            <Link to="/login" className={buttonVariants({ size: "sm" })}>
-              Sign in to sync
-            </Link>
-          ) : null}
         </div>
+      </div>
 
-        <div className="mt-6 grid gap-6 lg:grid-cols-[180px_minmax(0,1fr)] lg:gap-10">
-          <div className="lg:sticky lg:top-24 lg:self-start">
-            <ProfileNav />
-          </div>
-          <div className="min-w-0 space-y-10">
-            <Outlet />
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable_both-edges]">
+        <div className="mx-auto max-w-6xl px-4 pb-8 md:pb-10">
+          <div className="grid gap-6 pt-6 lg:grid-cols-[180px_minmax(0,1fr)] lg:gap-10">
+            <div className="lg:sticky lg:top-0 lg:self-start">
+              <ProfileNav />
+            </div>
+            <div className="min-w-0 space-y-10">
+              <Outlet />
+            </div>
           </div>
         </div>
       </div>

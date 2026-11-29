@@ -53,12 +53,18 @@ export function Breadcrumbs({ items }: { items: Crumb[] }) {
 export function StickyBreadcrumbs({
   items,
   maxW = "max-w-7xl",
+  // Window-scroll pages park the bar under the shell header (h-10/md:h-16).
+  // Pages that scroll an inner panel pass their own offset, usually top-0.
+  topClassName = "top-10 md:top-16",
 }: {
   items: Crumb[];
   maxW?: string;
+  topClassName?: string;
 }) {
   return (
-    <div className="sticky top-10 z-30 border-b border-border bg-card md:top-16">
+    <div
+      className={`sticky z-30 border-b border-border bg-card ${topClassName}`}
+    >
       <nav
         aria-label="Breadcrumb"
         className={`mx-auto flex ${maxW} flex-wrap items-center gap-1.5 px-4 py-2 text-xs text-muted-foreground`}

@@ -83,9 +83,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const user = data?.user ?? null;
   const { pathname } = useLocation();
   const bare = pathname === "/login" || pathname === "/reset-password";
-  // The catalogue runs as an app shell: fixed height, the results area
-  // scrolls internally so the toolbar and pagination stay visible.
-  const isCatalogue = pathname === "/";
+  // The catalogue, services, and profile run as an app shell: fixed height,
+  // the content area scrolls internally so the page chrome stays visible.
+  // Title and library keep normal document scroll.
+  const isPanel =
+    pathname === "/" ||
+    pathname.startsWith("/services") ||
+    pathname.startsWith("/profile");
 
   // Applied before first paint. "system" follows the OS preference; the
   // class is re-applied live by the theme toggle.
@@ -105,6 +109,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <Meta />
         <Links />
@@ -128,7 +133,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
               <div
                 className={`flex min-w-0 flex-col bg-card md:peer-data-[variant=inset]:my-2 md:peer-data-[variant=inset]:mr-2 md:peer-data-[variant=inset]:border md:peer-data-[variant=inset]:border-sidebar-border md:peer-data-[variant=inset]:shadow-sm md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2 ${
-                  isCatalogue
+                  isPanel
                     ? "h-dvh flex-1 overflow-hidden md:h-[calc(100dvh-1rem)]"
                     : "min-h-dvh flex-1"
                 }`}
@@ -138,7 +143,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 <div
                   id="main"
                   className={
-                    isCatalogue
+                    isPanel
                       ? "flex min-h-0 flex-1 flex-col overflow-hidden"
                       : "min-h-[calc(100dvh-2.5rem)] flex-1 md:min-h-[calc(100dvh-4rem)]"
                   }
