@@ -198,6 +198,10 @@ export const listTitles = (region: string, filters: Filters) =>
       );
     }
 
+    if (filters.yearFrom !== null) {
+      conditions.push(sql`t.year >= ${filters.yearFrom}`);
+    }
+
     if (filters.minRating > 0) {
       conditions.push(
         sql`EXISTS (

@@ -177,6 +177,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
             kind: filters.kind !== "all" ? filters.kind : constraints.kind,
             minRating: Math.max(constraints.minRating, filters.minRating),
             decade: constraints.decade ?? filters.decade ?? undefined,
+            yearFrom: filters.yearFrom ?? undefined,
             genre: filters.genre ?? undefined,
             monetization:
               filters.monetization !== "all" ? filters.monetization : undefined,

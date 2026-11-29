@@ -10,6 +10,7 @@ interface SearchBody {
   kind?: unknown;
   minRating?: unknown;
   decade?: unknown;
+  yearFrom?: unknown;
   genre?: unknown;
   monetization?: unknown;
   reference?: unknown;
@@ -85,6 +86,14 @@ export async function action({ request }: Route.ActionArgs) {
       ? body.decade
       : undefined;
 
+  const yearFrom =
+    typeof body.yearFrom === "number" &&
+    Number.isInteger(body.yearFrom) &&
+    body.yearFrom >= 1900 &&
+    body.yearFrom <= 2030
+      ? body.yearFrom
+      : undefined;
+
   const genre =
     typeof body.genre === "number" &&
     Number.isInteger(body.genre) &&
@@ -113,6 +122,7 @@ export async function action({ request }: Route.ActionArgs) {
       limit: 18,
       minRating,
       decade,
+      yearFrom,
       genre,
       monetization,
       reference,

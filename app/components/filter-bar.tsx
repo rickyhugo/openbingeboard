@@ -30,6 +30,7 @@ import {
 import {
   DECADES,
   hasActiveFilters,
+  YEAR_FROM_OPTIONS,
   KIND_LABELS,
   MONETIZATION_LABELS,
   SORT_LABELS,
@@ -96,6 +97,7 @@ export function FilterBar({
   const advancedCount =
     (filters.genre !== null ? 1 : 0) +
     (filters.decade !== null ? 1 : 0) +
+    (filters.yearFrom !== null ? 1 : 0) +
     (filters.monetization !== "all" ? 1 : 0) +
     (filters.minRating > 0 ? 1 : 0);
 
@@ -134,6 +136,13 @@ export function FilterBar({
       key: "decade",
       label: filters.decade + "s",
       clear: { decade: null },
+    });
+  }
+  if (filters.yearFrom) {
+    chips.push({
+      key: "yearFrom",
+      label: "From " + filters.yearFrom,
+      clear: { yearFrom: null },
     });
   }
   if (filters.monetization !== "all") {
@@ -429,6 +438,35 @@ export function FilterBar({
                       {DECADES.map((decade) => (
                         <NativeSelectOption key={decade} value={decade}>
                           {decade}s
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                  </label>
+
+                  <label className="space-y-1.5">
+                    <span className="text-[11px] font-medium text-muted-foreground">
+                      From year
+                    </span>
+                    <NativeSelect
+                      value={
+                        filters.yearFrom === null
+                          ? ""
+                          : String(filters.yearFrom)
+                      }
+                      onChange={(event) =>
+                        apply({
+                          yearFrom: event.target.value
+                            ? Number(event.target.value)
+                            : null,
+                        })
+                      }
+                      aria-label="From year"
+                      className="w-full"
+                    >
+                      <NativeSelectOption value="">Any year</NativeSelectOption>
+                      {YEAR_FROM_OPTIONS.map((year) => (
+                        <NativeSelectOption key={year} value={year}>
+                          {year}
                         </NativeSelectOption>
                       ))}
                     </NativeSelect>

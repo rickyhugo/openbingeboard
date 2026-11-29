@@ -12,11 +12,30 @@ export type Kind = (typeof KINDS)[number];
 
 export const DECADES = [2020, 2010, 2000, 1990, 1980, 1970, 1960] as const;
 
+const CURRENT_YEAR = new Date().getFullYear();
+
+// A few recent years, then every 5 years down to 1950. Most "skip anything
+// old" picks land in the last few years; older floors are coarse.
+export const YEAR_FROM_OPTIONS: number[] = [
+  CURRENT_YEAR,
+  CURRENT_YEAR - 1,
+  CURRENT_YEAR - 2,
+  CURRENT_YEAR - 3,
+];
+for (
+  let year = Math.floor((CURRENT_YEAR - 4) / 5) * 5;
+  year >= 1950;
+  year -= 5
+) {
+  YEAR_FROM_OPTIONS.push(year);
+}
+
 export interface Filters {
   q: string;
   providers: number[];
   genre: number | null;
   decade: number | null;
+  yearFrom: number | null;
   monetization: Monetization;
   kind: Kind;
   minRating: number;
@@ -29,6 +48,7 @@ export const DEFAULT_FILTERS: Filters = {
   providers: [],
   genre: null,
   decade: null,
+  yearFrom: null,
   monetization: "all",
   kind: "all",
   minRating: 0,
@@ -84,6 +104,7 @@ export function parseFilters(requestUrl: string): Filters {
   const rawPage = Number(params.get("page"));
   const rawGenre = Number(params.get("genre"));
   const rawDecade = Number(params.get("decade"));
+  const rawYearFrom = Number(params.get("from"));
 
   return {
     q: (params.get("q") ?? "").trim().slice(0, 80),
@@ -92,6 +113,12 @@ export function parseFilters(requestUrl: string): Filters {
     decade: DECADES.includes(rawDecade as (typeof DECADES)[number])
       ? rawDecade
       : null,
+    yearFrom:
+      Number.isInteger(rawYearFrom) &&
+      rawYearFrom >= 1900 &&
+      rawYearFrom <= CURRENT_YEAR
+        ? rawYearFrom
+        : null,
     monetization: oneOf(
       MONETIZATIONS,
       params.get("monetization"),
@@ -119,6 +146,7 @@ export function toSearchParams(
   }
   if (next.genre) params.set("genre", String(next.genre));
   if (next.decade) params.set("decade", String(next.decade));
+  if (next.yearFrom) params.set("from", String(next.yearFrom));
   if (next.monetization !== "all") {
     params.set("monetization", next.monetization);
   }
@@ -136,6 +164,7 @@ export function hasActiveFilters(filters: Filters): boolean {
     filters.providers.length > 0 ||
     filters.genre !== null ||
     filters.decade !== null ||
+    filters.yearFrom !== null ||
     filters.monetization !== "all" ||
     filters.kind !== "all" ||
     filters.minRating > 0 ||
@@ -149,6 +178,7 @@ export function activeFilterCount(filters: Filters): number {
     filters.providers.length > 0,
     filters.genre !== null,
     filters.decade !== null,
+    filters.yearFrom !== null,
     filters.monetization !== "all",
     filters.kind !== "all",
     filters.minRating > 0,

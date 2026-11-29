@@ -33,6 +33,7 @@ interface SemanticOptions {
   limit?: number;
   minRating?: number;
   decade?: number;
+  yearFrom?: number;
   genre?: number;
   monetization?: "flatrate" | "rent" | "buy" | "ads" | "free";
   reference?: string | null;
@@ -177,6 +178,11 @@ export const searchSemanticTitles = (
         ${
           options.decade !== undefined
             ? sql`AND t.year >= ${options.decade} AND t.year < ${options.decade + 10}`
+            : sql``
+        }
+        ${
+          options.yearFrom !== undefined
+            ? sql`AND t.year >= ${options.yearFrom}`
             : sql``
         }
         ${
