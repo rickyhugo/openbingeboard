@@ -1,4 +1,11 @@
-import { data, Link, useNavigate, useRouteLoaderData } from "react-router";
+import { useEffect, useRef } from "react";
+import {
+  data,
+  Link,
+  useLocation,
+  useNavigate,
+  useRouteLoaderData,
+} from "react-router";
 import {
   BookmarkSimple,
   CheckCircle,
@@ -33,12 +40,34 @@ export function meta({ loaderData }: Route.MetaArgs) {
 export default function Library({ loaderData }: Route.ComponentProps) {
   const { mode } = loaderData;
   const navigate = useNavigate();
+  const location = useLocation();
   const root = useRouteLoaderData<typeof rootLoader>("root");
   const country = root?.country ?? "SE";
   const { state, hydrated } = useProfile();
   const ids = mode === "watched" ? state.watched : state.want;
   const orderedIds = [...ids].reverse();
   const label = mode === "watched" ? "Watched" : "Want to watch";
+  const scrollerRef = useRef<HTMLDivElement>(null);
+
+  // The grid scrolls an inner container, so <ScrollRestoration>'s
+  // window-level restore does not cover it. Restore by list path. The grid
+  // fetches its titles asynchronously, so the scroller may be too short on
+  // mount; re-apply the saved offset once its content grows.
+  const scrollKey = "grid:" + location.pathname;
+  useEffect(() => {
+    const el = scrollerRef.current;
+    const saved = sessionStorage.getItem(scrollKey);
+    if (!el || !saved) return;
+    const target = Number(saved);
+    const apply = () => {
+      if (el.scrollHeight > target) el.scrollTop = target;
+    };
+    apply();
+    if (el.scrollTop === target) return;
+    const observer = new ResizeObserver(apply);
+    for (const child of el.children) observer.observe(child);
+    return () => observer.disconnect();
+  }, [scrollKey]);
 
   function surprise() {
     if (ids.length === 0) return;
@@ -47,8 +76,9 @@ export default function Library({ loaderData }: Route.ComponentProps) {
   }
 
   return (
-    <main>
+    <main className="flex min-h-0 flex-1 flex-col">
       <StickyBreadcrumbs
+        topClassName="top-0"
         items={[
           { label: "My profile", to: "/profile" },
           { label: "Your library" },
@@ -56,7 +86,7 @@ export default function Library({ loaderData }: Route.ComponentProps) {
         ]}
       />
 
-      <section className="border-b border-border/70">
+      <section className="shrink-0 border-b border-border/70">
         <div className="mx-auto max-w-7xl px-4 pt-6 pb-8 md:pt-8">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
@@ -86,8 +116,21 @@ export default function Library({ loaderData }: Route.ComponentProps) {
               </Link>
             </div>
           </div>
+        </div>
+      </section>
 
-          <div className="mt-6 inline-flex items-center border border-border bg-card/60 p-0.5">
+      <div
+        ref={scrollerRef}
+        onScroll={(event) => {
+          sessionStorage.setItem(
+            scrollKey,
+            String(event.currentTarget.scrollTop),
+          );
+        }}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable_both-edges]"
+      >
+        <div className="mx-auto max-w-7xl px-4 pt-6 md:pt-8">
+          <div className="inline-flex items-center border border-border bg-card/60 p-0.5">
             <Link
               to="/library/watched"
               className={cn(
@@ -116,31 +159,31 @@ export default function Library({ loaderData }: Route.ComponentProps) {
             </Link>
           </div>
         </div>
-      </section>
 
-      <section className="mx-auto max-w-7xl px-4 py-8 md:py-10">
-        {hydrated ? (
-          <LibraryGrid
-            ids={orderedIds}
-            region={country}
-            empty={
-              mode === "watched"
-                ? "Mark titles as watched from their detail pages and they will show up here."
-                : "Add titles to your watchlist from their detail pages and they will show up here."
-            }
-          />
-        ) : (
-          <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
-            {Array.from({ length: 6 }).map((_, index) => (
-              <div key={index} className="space-y-2">
-                <div className="aspect-[2/3] animate-pulse bg-muted" />
-                <div className="h-3 w-3/4 animate-pulse bg-muted" />
-                <div className="h-2.5 w-1/2 animate-pulse bg-muted" />
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+        <section className="mx-auto max-w-7xl px-4 py-8 md:pb-10">
+          {hydrated ? (
+            <LibraryGrid
+              ids={orderedIds}
+              region={country}
+              empty={
+                mode === "watched"
+                  ? "Mark titles as watched from their detail pages and they will show up here."
+                  : "Add titles to your watchlist from their detail pages and they will show up here."
+              }
+            />
+          ) : (
+            <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+              {Array.from({ length: 6 }).map((_, index) => (
+                <div key={index} className="space-y-2">
+                  <div className="aspect-[2/3] animate-pulse bg-muted" />
+                  <div className="h-3 w-3/4 animate-pulse bg-muted" />
+                  <div className="h-2.5 w-1/2 animate-pulse bg-muted" />
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
     </main>
   );
 }
