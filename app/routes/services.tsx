@@ -4,13 +4,11 @@ import {
   ArrowRight,
   Check,
   MagnifyingGlass,
-  PlayCircle,
 } from "@phosphor-icons/react/dist/ssr";
 import { cn } from "cn";
 import { ProviderLogo } from "~/components/provider-logo";
 import { StickyBreadcrumbs } from "~/components/breadcrumbs";
 import { useProfile } from "~/components/profile-provider";
-import { buttonVariants } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import type { loader as rootLoader } from "~/root";
 
@@ -33,11 +31,6 @@ export default function Services() {
   const filtered = alpha.filter((provider) =>
     provider.name.toLocaleLowerCase().includes(needle),
   );
-  const servicesQuery =
-    selected.length > 0
-      ? "/?providers=" + selected.map((provider) => provider.id).join(",")
-      : "/";
-
   if (!hydrated) {
     return (
       <main className="mx-auto max-w-6xl px-4 py-10">
@@ -66,25 +59,20 @@ export default function Services() {
               They filter the catalogue and appear in the sidebar.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Link to={servicesQuery} className={buttonVariants({ size: "sm" })}>
-              <PlayCircle weight="bold" />
-              Browse {selected.length > 0 ? "my services" : "catalogue"}
-            </Link>
-          </div>
         </div>
       </header>
 
+      <StickyBreadcrumbs
+        topClassName="top-0"
+        maxW="max-w-6xl"
+        items={[
+          { label: "My profile", to: "/profile" },
+          { label: "Your services" },
+        ]}
+      />
+
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable_both-edges]">
-        <StickyBreadcrumbs
-          topClassName="top-0"
-          maxW="max-w-6xl"
-          items={[
-            { label: "My profile", to: "/profile" },
-            { label: "Your services" },
-          ]}
-        />
-        <section className="mx-auto max-w-6xl px-4 pb-10 pt-10 md:pb-12">
+        <section className="mx-auto max-w-6xl px-4 pb-10 pt-6 md:pt-8">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 className="text-sm font-semibold">All services</h2>
