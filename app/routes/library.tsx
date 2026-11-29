@@ -56,8 +56,14 @@ export default function Library({ loaderData }: Route.ComponentProps) {
   const scrollKey = "grid:" + location.pathname;
   useEffect(() => {
     const el = scrollerRef.current;
+    if (!el) return;
     const saved = sessionStorage.getItem(scrollKey);
-    if (!el || !saved) return;
+    // Saved offset means a return visit (e.g. back from a title); otherwise
+    // this is a fresh navigation — start at top.
+    if (!saved) {
+      el.scrollTop = 0;
+      return;
+    }
     const target = Number(saved);
     const apply = () => {
       if (el.scrollHeight > target) el.scrollTop = target;

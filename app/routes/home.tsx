@@ -104,8 +104,22 @@ export default function Home({ loaderData }: Route.ComponentProps) {
   const scrollKey = "grid:" + location.pathname + location.search;
   useEffect(() => {
     const el = scrollerRef.current;
+    if (!el) return;
     const saved = sessionStorage.getItem(scrollKey);
-    if (el && saved) el.scrollTop = Number(saved);
+    // Saved offset means a return visit (e.g. back from a title); otherwise
+    // this is a fresh navigation (pagination, filters, search) — start at top.
+    const target = saved ? Number(saved) : 0;
+    el.scrollTop = target;
+    // The grid may still settle (fonts, layout) after mount; re-apply until
+    // the offset sticks so an intermediate clamp never wins.
+    let tries = 0;
+    const tick = () => {
+      if (Math.abs(el.scrollTop - target) > 1 && tries++ < 10) {
+        el.scrollTop = target;
+        requestAnimationFrame(tick);
+      }
+    };
+    requestAnimationFrame(tick);
   }, [scrollKey]);
 
   const q = new URLSearchParams(location.search).get("q")?.trim() ?? "";
