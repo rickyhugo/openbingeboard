@@ -62,34 +62,34 @@ export default function Services() {
         ]}
       />
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable_both-edges]">
-        <section className="mx-auto max-w-6xl px-4 pb-10">
-          <div className="sticky top-0 z-10 bg-card pt-6 pb-3 md:pt-8 before:absolute before:inset-x-0 before:bottom-full before:h-px before:bg-card after:absolute after:inset-x-0 after:top-full after:h-px after:bg-card">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <h2 className="text-sm font-semibold">All services</h2>
-              </div>
-              <p className="text-[11px] text-muted-foreground">
-                {selected.length} of {alpha.length} selected
-              </p>
-            </div>
-
-            <div className="relative mt-4 max-w-sm">
-              <MagnifyingGlass
-                weight="bold"
-                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-              />
-              <Input
-                type="search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search services"
-                aria-label="Search services"
-                className=" pl-9"
-              />
-            </div>
+      <div className="mx-auto w-full max-w-6xl px-4 pt-6 pb-3 md:pt-8">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold">All services</h2>
           </div>
+          <p className="text-[11px] text-muted-foreground">
+            {selected.length} of {alpha.length} selected
+          </p>
+        </div>
 
+        <div className="relative mt-4 max-w-sm">
+          <MagnifyingGlass
+            weight="bold"
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search services"
+            aria-label="Search services"
+            className=" pl-9"
+          />
+        </div>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable_both-edges]">
+        <section className="mx-auto max-w-6xl px-4 pb-10 pt-4">
           {filtered.length === 0 ? (
             <p className="mt-4 border border-dashed border-border bg-card/40 p-5 text-sm text-muted-foreground">
               No services match &ldquo;{query.trim()}&rdquo;.
