@@ -62,7 +62,7 @@ export function AppSidebar({
   }
 
   return (
-    <Sidebar collapsible="offcanvas">
+    <Sidebar collapsible="offcanvas" variant="inset">
       <SidebarHeader className="px-4 pt-5 pb-2">
         <Brand />
       </SidebarHeader>
