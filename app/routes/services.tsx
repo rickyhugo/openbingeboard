@@ -72,29 +72,31 @@ export default function Services() {
       />
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable_both-edges]">
-        <section className="mx-auto max-w-6xl px-4 pb-10 pt-6 md:pt-8">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h2 className="text-sm font-semibold">All services</h2>
+        <section className="mx-auto max-w-6xl px-4 pb-10">
+          <div className="sticky top-0 z-10 bg-background pt-6 pb-3 md:pt-8">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold">All services</h2>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                {selected.length} of {alpha.length} selected
+              </p>
             </div>
-            <p className="text-[11px] text-muted-foreground">
-              {selected.length} of {alpha.length} selected
-            </p>
-          </div>
 
-          <div className="relative mt-4 max-w-sm">
-            <MagnifyingGlass
-              weight="bold"
-              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-            />
-            <Input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search services"
-              aria-label="Search services"
-              className=" pl-9"
-            />
+            <div className="relative mt-4 max-w-sm">
+              <MagnifyingGlass
+                weight="bold"
+                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+              />
+              <Input
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search services"
+                aria-label="Search services"
+                className=" pl-9"
+              />
+            </div>
           </div>
 
           {filtered.length === 0 ? (
