@@ -81,7 +81,7 @@ export default function ProfileLayout() {
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable_both-edges]">
         <div className="mx-auto max-w-6xl px-4 pb-8 md:pb-10">
           <div className="grid gap-6 pt-6 lg:grid-cols-[180px_minmax(0,1fr)] lg:gap-10">
-            <div className="lg:sticky lg:top-0 lg:self-start">
+            <div className="lg:sticky lg:top-0 lg:z-10 lg:bg-card lg:self-start">
               <ProfileNav />
             </div>
             <div className="min-w-0 space-y-10">

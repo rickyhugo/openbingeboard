@@ -73,7 +73,7 @@ export default function Services() {
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable_both-edges]">
         <section className="mx-auto max-w-6xl px-4 pb-10">
-          <div className="sticky top-0 z-10 bg-background pt-6 pb-3 md:pt-8">
+          <div className="sticky top-0 z-10 bg-card pt-6 pb-3 md:pt-8">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
                 <h2 className="text-sm font-semibold">All services</h2>
