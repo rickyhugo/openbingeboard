@@ -50,16 +50,7 @@ export default function Services() {
   return (
     <main className="flex min-h-0 flex-1 flex-col">
       <header className="mx-auto w-full max-w-6xl px-4 pt-10 md:pt-12">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight">
-              Your services
-            </h1>
-            <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">
-              They filter the catalogue and appear in the sidebar.
-            </p>
-          </div>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">Your services</h1>
       </header>
 
       <StickyBreadcrumbs
@@ -73,7 +64,7 @@ export default function Services() {
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable_both-edges]">
         <section className="mx-auto max-w-6xl px-4 pb-10">
-          <div className="sticky top-0 z-10 bg-card pt-6 pb-3 md:pt-8">
+          <div className="sticky top-0 z-10 bg-card pt-6 pb-3 md:pt-8 before:absolute before:inset-x-0 before:bottom-full before:h-px before:bg-card after:absolute after:inset-x-0 after:top-full after:h-px after:bg-card">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
                 <h2 className="text-sm font-semibold">All services</h2>
