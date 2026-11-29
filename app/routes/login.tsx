@@ -238,7 +238,8 @@ export default function Login() {
             <span className="font-medium text-foreground">
               {verificationEmail}
             </span>
-            . Open it, then sign in.
+            . Open it, then sign in. Nothing after a few minutes? Your account
+            may already exist and be verified. Go back and sign in instead.
           </p>
           <div className="mt-5 space-y-2">
             {message ? (

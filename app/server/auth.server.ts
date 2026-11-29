@@ -24,6 +24,14 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: emailVerificationRequired,
+    // A duplicate sign-up gets a success-shaped response with no email
+    // (better-auth's anti-enumeration default), so the "Check your email"
+    // screen would otherwise never be followed by a real email for users
+    // who already have an unverified account.
+    onExistingUserSignUp: async ({ user }) => {
+      if (user.emailVerified) return;
+      await auth.api.sendVerificationEmail({ body: { email: user.email } });
+    },
     sendResetPassword: async ({ user, url }) => {
       const link = url.replace(/&/g, "&amp;");
       await sendEmail({

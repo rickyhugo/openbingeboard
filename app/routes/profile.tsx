@@ -74,6 +74,16 @@ export default function ProfileLayout() {
                   : "Guest profile. Your lists stay in this browser until you sign in."
                 : "Loading..."}
             </p>
+            {new URLSearchParams(location.search).get("error") ===
+            "INVALID_TOKEN" ? (
+              <p
+                role="alert"
+                className="mt-3 max-w-xl text-sm text-muted-foreground"
+              >
+                That verification link was already used or has expired. If your
+                email is verified, just sign in below.
+              </p>
+            ) : null}
           </div>
         </div>
       </div>
