@@ -13,6 +13,7 @@ import { AppSidebar } from "~/components/app-sidebar";
 import { ProfileProvider } from "~/components/profile-provider";
 import { buttonVariants } from "~/components/ui/button";
 import { SidebarProvider, SidebarTrigger } from "~/components/ui/sidebar";
+import { BrandMark } from "~/components/brand";
 import { countryFromRequest } from "~/lib/country.server";
 import { themeFromRequest } from "~/lib/theme.server";
 import {
@@ -70,7 +71,10 @@ export async function loader({ request }: Route.LoaderArgs) {
 function Header() {
   return (
     <header className="sticky top-0 z-40 flex h-10 shrink-0 items-center border-b border-border/80 bg-card/80 px-3 backdrop-blur-xl md:h-16 md:px-4">
-      <SidebarTrigger />
+      <div className="flex items-center gap-3">
+        <SidebarTrigger />
+        <BrandMark className="size-4" />
+      </div>
     </header>
   );
 }
