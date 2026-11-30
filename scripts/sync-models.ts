@@ -18,27 +18,19 @@ interface ModelFile {
   contentType: string;
 }
 
+const MODEL_FILES = [
+  "config.json",
+  "tokenizer.json",
+  "tokenizer_config.json",
+  "special_tokens_map.json",
+];
+
 const FILES: ModelFile[] = [
-  {
-    key: MODEL_BASE + "/config.json",
-    url: "https://huggingface.co/" + MODEL_BASE + "/config.json",
+  ...MODEL_FILES.map((name) => ({
+    key: MODEL_BASE + "/" + name,
+    url: "https://huggingface.co/" + MODEL_BASE + "/" + name,
     contentType: "application/json",
-  },
-  {
-    key: MODEL_BASE + "/tokenizer.json",
-    url: "https://huggingface.co/" + MODEL_BASE + "/tokenizer.json",
-    contentType: "application/json",
-  },
-  {
-    key: MODEL_BASE + "/tokenizer_config.json",
-    url: "https://huggingface.co/" + MODEL_BASE + "/tokenizer_config.json",
-    contentType: "application/json",
-  },
-  {
-    key: MODEL_BASE + "/special_tokens_map.json",
-    url: "https://huggingface.co/" + MODEL_BASE + "/special_tokens_map.json",
-    contentType: "application/json",
-  },
+  })),
   {
     key: MODEL_BASE + "/onnx/model_quantized.onnx",
     url: "https://huggingface.co/" + MODEL_BASE + "/onnx/model_quantized.onnx",
@@ -65,10 +57,6 @@ const FILES: ModelFile[] = [
 const checkOnly = process.argv.includes("--check");
 const force = process.argv.includes("--force");
 
-function localPath(key: string) {
-  return join(STAGING, key);
-}
-
 async function remoteSize(key: string): Promise<number | null> {
   // The custom domain can briefly serve a stale 404 right after an upload.
   for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -91,14 +79,12 @@ async function remoteSize(key: string): Promise<number | null> {
 }
 
 async function download(file: ModelFile): Promise<string> {
-  const path = localPath(file.key);
+  const path = join(STAGING, file.key);
   if (existsSync(path)) return path;
 
   const response = await fetch(file.url);
   if (!response.ok) {
-    throw new Error(
-      "Download failed for " + file.url + " (" + response.status + ")",
-    );
+    throw new Error(`Download failed for ${file.url} (${response.status})`);
   }
   const bytes = new Uint8Array(await response.arrayBuffer());
   mkdirSync(dirname(path), { recursive: true });
@@ -136,18 +122,13 @@ async function main() {
 
     if (!force && existing === size) {
       skipped += 1;
-      console.log("ok      " + file.key + " (" + size + " bytes)");
+      console.log(`ok      ${file.key} (${size} bytes)`);
       continue;
     }
 
     if (checkOnly) {
       throw new Error(
-        "Mismatch for " +
-          file.key +
-          ": local " +
-          size +
-          ", remote " +
-          String(existing),
+        `Mismatch for ${file.key}: local ${size}, remote ${String(existing)}`,
       );
     }
 
@@ -155,21 +136,14 @@ async function main() {
     const after = await remoteSize(file.key);
     if (after !== size) {
       throw new Error(
-        "Upload verification failed for " +
-          file.key +
-          ": expected " +
-          size +
-          ", got " +
-          String(after),
+        `Upload verification failed for ${file.key}: expected ${size}, got ${String(after)}`,
       );
     }
     uploaded += 1;
-    console.log("upload  " + file.key + " (" + size + " bytes)");
+    console.log(`upload  ${file.key} (${size} bytes)`);
   }
 
-  console.log(
-    "done: " + uploaded + " uploaded, " + skipped + " already current",
-  );
+  console.log(`done: ${uploaded} uploaded, ${skipped} already current`);
 }
 
 await main();

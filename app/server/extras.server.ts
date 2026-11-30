@@ -13,6 +13,8 @@ export interface ImdbStats {
   histogram: readonly { bucket: number; count: number }[];
 }
 
+const placeholders = (ids: readonly string[]) => ids.map(() => "?").join(", ");
+
 export const listGenres = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
 
@@ -26,19 +28,16 @@ export const getTitlesByIds = (ids: readonly string[]) =>
     const sql = yield* SqlClient.SqlClient;
     if (ids.length === 0) return [];
 
-    const placeholders = ids.map(() => "?").join(", ");
-    const query =
-      "SELECT t.id, t.kind, t.name, t.year, t.poster_path AS posterPath, " +
-      "t.popularity, t.tmdb_vote AS tmdbVote, imdb.score AS imdbScore, " +
-      "rt.score AS rtScore " +
-      "FROM title t " +
-      "LEFT JOIN rating imdb ON imdb.title_id = t.id AND imdb.source = 'imdb' " +
-      "LEFT JOIN rating rt ON rt.title_id = t.id AND rt.source = 'rt' " +
-      "WHERE t.id IN (" +
-      placeholders +
-      ") ORDER BY t.name COLLATE NOCASE";
-
-    return yield* sql.unsafe<TitleRow>(query, [...ids]);
+    return yield* sql.unsafe<TitleRow>(
+      `SELECT t.id, t.kind, t.name, t.year, t.poster_path AS posterPath,
+        t.popularity, t.tmdb_vote AS tmdbVote, imdb.score AS imdbScore, rt.score AS rtScore
+      FROM title t
+      LEFT JOIN rating imdb ON imdb.title_id = t.id AND imdb.source = 'imdb'
+      LEFT JOIN rating rt ON rt.title_id = t.id AND rt.source = 'rt'
+      WHERE t.id IN (${placeholders(ids)})
+      ORDER BY t.name COLLATE NOCASE`,
+      [...ids],
+    );
   });
 
 export const getTitlesWithOffers = (region: string, ids: readonly string[]) =>
@@ -47,23 +46,19 @@ export const getTitlesWithOffers = (region: string, ids: readonly string[]) =>
     if (titles.length === 0) return { titles, offers: {} };
 
     const sql = yield* SqlClient.SqlClient;
-    const placeholders = ids.map(() => "?").join(", ");
     const rows = yield* sql.unsafe<OfferRow>(
-      "SELECT o.title_id AS titleId, o.provider_id AS providerId, " +
-        "p.name AS providerName, o.monetization, o.link " +
-        "FROM offer o JOIN provider p ON p.id = o.provider_id " +
-        "WHERE o.region = ? AND o.title_id IN (" +
-        placeholders +
-        ") ORDER BY CASE o.monetization " +
-        "WHEN 'flatrate' THEN 0 WHEN 'free' THEN 1 WHEN 'ads' THEN 2 " +
-        "WHEN 'rent' THEN 3 ELSE 4 END, p.display_priority",
+      `SELECT o.title_id AS titleId, o.provider_id AS providerId,
+        p.name AS providerName, o.monetization, o.link
+      FROM offer o JOIN provider p ON p.id = o.provider_id
+      WHERE o.region = ? AND o.title_id IN (${placeholders(ids)})
+      ORDER BY CASE o.monetization
+        WHEN 'flatrate' THEN 0 WHEN 'free' THEN 1 WHEN 'ads' THEN 2
+        WHEN 'rent' THEN 3 ELSE 4 END, p.display_priority`,
       [region, ...ids],
     );
 
     const offers: Record<string, OfferRow[]> = {};
-    for (const row of rows) {
-      (offers[row.titleId] ??= []).push(row);
-    }
+    for (const row of rows) (offers[row.titleId] ??= []).push(row);
 
     return { titles, offers };
   });

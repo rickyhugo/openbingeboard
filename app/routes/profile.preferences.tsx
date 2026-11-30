@@ -11,7 +11,6 @@ export function meta() {
 export default function ProfilePreferences() {
   const profile = useProfile();
   const revalidator = useRevalidator();
-  const countryPending = revalidator.state === "loading";
 
   return (
     <div className="space-y-10">
@@ -19,7 +18,7 @@ export default function ProfilePreferences() {
         <h2 className="text-sm font-semibold">Country</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">
           Controls availability, services, and links.
-          {countryPending ? " Updating..." : ""}
+          {revalidator.state === "loading" ? " Updating..." : ""}
         </p>
         <div className="mt-3 max-w-xs">
           <CountrySelect />

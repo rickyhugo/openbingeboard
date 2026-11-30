@@ -52,9 +52,8 @@ const FILTER_MODES = [
   { value: "range", label: "Range" },
 ] as const satisfies readonly { value: FilterMode; label: string }[];
 
-// The section's stored bounds decide the mode, so a URL or a cleared filter
-// moves the tab with it. A local choice only moves the tab until the bounds
-// change again.
+// The stored bounds decide the mode, so a URL change moves the tab. A local
+// choice only holds until the bounds change again.
 function useFilterMode(derived: FilterMode) {
   const [mode, setMode] = useState(derived);
 
@@ -97,6 +96,72 @@ function FilterModeTabs({
   );
 }
 
+function FieldLabel({ children }: { children: ReactNode }) {
+  return (
+    <span className="text-[11px] font-medium text-muted-foreground">
+      {children}
+    </span>
+  );
+}
+
+function FilterSelect({
+  value,
+  onChange,
+  items,
+  label,
+  className = "w-full",
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  items: readonly { value: string; label: string }[];
+  label: string;
+  className?: string;
+}) {
+  return (
+    <Select
+      value={value}
+      onValueChange={(next) => onChange(String(next))}
+      items={items}
+    >
+      <SelectTrigger className={className} aria-label={label}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {items.map((item) => (
+          <SelectItem key={item.value} value={item.value}>
+            {item.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+function PresetButton({
+  label,
+  active,
+  onClick,
+}: {
+  label: string;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={cn(
+        "flex h-7 w-full items-center justify-between px-2 text-left text-xs transition-colors hover:bg-muted",
+        active && "bg-muted/60",
+      )}
+    >
+      <span>{label}</span>
+      {active ? <Check weight="bold" className="size-3.5" /> : null}
+    </button>
+  );
+}
+
 export function YearPresetList({
   value,
   onChange,
@@ -106,25 +171,16 @@ export function YearPresetList({
 }) {
   return (
     <div className="space-y-0.5">
-      {YEAR_PRESETS.map((preset) => {
-        const active =
-          preset.range.from === value.from && preset.range.to === value.to;
-        return (
-          <button
-            key={preset.label}
-            type="button"
-            aria-pressed={active}
-            onClick={() => onChange(preset.range)}
-            className={cn(
-              "flex h-7 w-full items-center justify-between px-2 text-left text-xs transition-colors hover:bg-muted",
-              active && "bg-muted/60",
-            )}
-          >
-            <span>{preset.label}</span>
-            {active ? <Check weight="bold" className="size-3.5" /> : null}
-          </button>
-        );
-      })}
+      {YEAR_PRESETS.map((preset) => (
+        <PresetButton
+          key={preset.label}
+          label={preset.label}
+          active={
+            preset.range.from === value.from && preset.range.to === value.to
+          }
+          onClick={() => onChange(preset.range)}
+        />
+      ))}
     </div>
   );
 }
@@ -153,47 +209,23 @@ export function YearRangeFields({
   return (
     <div className="grid grid-cols-2 gap-2">
       <label className="space-y-1">
-        <span className="text-[11px] font-medium text-muted-foreground">
-          From
-        </span>
-        <Select
+        <FieldLabel>From</FieldLabel>
+        <FilterSelect
           value={value.from === null ? "any" : String(value.from)}
-          onValueChange={(next) => setFrom(String(next))}
+          onChange={setFrom}
           items={YEAR_SELECT_ITEMS}
-        >
-          <SelectTrigger className="w-full" aria-label="Released from year">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {YEAR_SELECT_ITEMS.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          label="Released from year"
+        />
       </label>
 
       <label className="space-y-1">
-        <span className="text-[11px] font-medium text-muted-foreground">
-          To
-        </span>
-        <Select
+        <FieldLabel>To</FieldLabel>
+        <FilterSelect
           value={value.to === null ? "any" : String(value.to)}
-          onValueChange={(next) => setTo(String(next))}
+          onChange={setTo}
           items={YEAR_SELECT_ITEMS}
-        >
-          <SelectTrigger className="w-full" aria-label="Released to year">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {YEAR_SELECT_ITEMS.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          label="Released to year"
+        />
       </label>
     </div>
   );
@@ -210,9 +242,9 @@ export function YearSpecificSelect({
     value.from !== null && value.from === value.to ? value.from : null;
 
   return (
-    <Select
+    <FilterSelect
       value={exact === null ? "any" : String(exact)}
-      onValueChange={(next) =>
+      onChange={(next) =>
         onChange(
           next === "any"
             ? { ...EMPTY_YEAR }
@@ -220,18 +252,8 @@ export function YearSpecificSelect({
         )
       }
       items={YEAR_SELECT_ITEMS}
-    >
-      <SelectTrigger className="w-full" aria-label="Specific release year">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {YEAR_SELECT_ITEMS.map((item) => (
-          <SelectItem key={item.value} value={item.value}>
-            {item.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      label="Specific release year"
+    />
   );
 }
 
@@ -383,22 +405,12 @@ export function AccessSelect({
   onChange: (value: Monetization) => void;
 }) {
   return (
-    <Select
+    <FilterSelect
       value={value}
-      onValueChange={(next) => onChange(next as Monetization)}
+      onChange={(next) => onChange(next as Monetization)}
       items={ACCESS_ITEMS}
-    >
-      <SelectTrigger className="w-full" aria-label="How to watch">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {ACCESS_ITEMS.map((item) => (
-          <SelectItem key={item.value} value={item.value}>
-            {item.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      label="How to watch"
+    />
   );
 }
 
@@ -411,31 +423,22 @@ export function RatingPresetList({
 }) {
   return (
     <div className="space-y-0.5">
-      {RATING_PRESETS.map((preset) => {
-        const active =
-          preset.minRating === value.minRating &&
-          preset.maxRating === value.maxRating;
-        return (
-          <button
-            key={preset.label}
-            type="button"
-            aria-pressed={active}
-            onClick={() =>
-              onChange({
-                minRating: preset.minRating,
-                maxRating: preset.maxRating,
-              })
-            }
-            className={cn(
-              "flex h-7 w-full items-center justify-between px-2 text-left text-xs transition-colors hover:bg-muted",
-              active && "bg-muted/60",
-            )}
-          >
-            <span>{preset.label}</span>
-            {active ? <Check weight="bold" className="size-3.5" /> : null}
-          </button>
-        );
-      })}
+      {RATING_PRESETS.map((preset) => (
+        <PresetButton
+          key={preset.label}
+          label={preset.label}
+          active={
+            preset.minRating === value.minRating &&
+            preset.maxRating === value.maxRating
+          }
+          onClick={() =>
+            onChange({
+              minRating: preset.minRating,
+              maxRating: preset.maxRating,
+            })
+          }
+        />
+      ))}
     </div>
   );
 }
@@ -468,47 +471,23 @@ export function RatingRangeFields({
   return (
     <div className="grid grid-cols-2 gap-2">
       <label className="space-y-1">
-        <span className="text-[11px] font-medium text-muted-foreground">
-          From
-        </span>
-        <Select
+        <FieldLabel>From</FieldLabel>
+        <FilterSelect
           value={value.minRating === 0 ? "any" : String(value.minRating)}
-          onValueChange={(next) => setMin(String(next))}
+          onChange={setMin}
           items={RATING_SELECT_ITEMS}
-        >
-          <SelectTrigger className="w-full" aria-label="Minimum IMDb rating">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {RATING_SELECT_ITEMS.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          label="Minimum IMDb rating"
+        />
       </label>
 
       <label className="space-y-1">
-        <span className="text-[11px] font-medium text-muted-foreground">
-          To
-        </span>
-        <Select
+        <FieldLabel>To</FieldLabel>
+        <FilterSelect
           value={value.maxRating === null ? "any" : String(value.maxRating)}
-          onValueChange={(next) => setMax(String(next))}
+          onChange={setMax}
           items={RATING_SELECT_ITEMS}
-        >
-          <SelectTrigger className="w-full" aria-label="Maximum IMDb rating">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {RATING_SELECT_ITEMS.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          label="Maximum IMDb rating"
+        />
       </label>
     </div>
   );
@@ -527,9 +506,9 @@ export function RatingSpecificSelect({
       : null;
 
   return (
-    <Select
+    <FilterSelect
       value={exact === null ? "any" : String(exact)}
-      onValueChange={(next) =>
+      onChange={(next) =>
         onChange(
           next === "any"
             ? { minRating: 0, maxRating: null }
@@ -537,18 +516,8 @@ export function RatingSpecificSelect({
         )
       }
       items={RATING_SPECIFIC_SELECT_ITEMS}
-    >
-      <SelectTrigger className="w-full" aria-label="Specific IMDb rating">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {RATING_SPECIFIC_SELECT_ITEMS.map((item) => (
-          <SelectItem key={item.value} value={item.value}>
-            {item.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      label="Specific IMDb rating"
+    />
   );
 }
 
@@ -583,25 +552,13 @@ export function SortSelect({
   className?: string;
 }) {
   return (
-    <Select
+    <FilterSelect
       value={value}
-      onValueChange={(next) => onChange(next as Sort)}
+      onChange={(next) => onChange(next as Sort)}
       items={SORT_ITEMS}
-    >
-      <SelectTrigger
-        className={cn("w-auto", className)}
-        aria-label="Sort order"
-      >
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {SORT_ITEMS.map((item) => (
-          <SelectItem key={item.value} value={item.value}>
-            {item.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      label="Sort order"
+      className={cn("w-auto", className)}
+    />
   );
 }
 

@@ -10,29 +10,24 @@ const store = new Map<string, CacheEntry>();
 const MAX_ENTRIES = 200;
 const CACHE_ORIGIN = "https://openbingeboard.com/__obb-cache/v2/";
 
-function trim() {
-  while (store.size > MAX_ENTRIES) {
-    const oldest = store.keys().next().value;
-    if (oldest === undefined) break;
-    store.delete(oldest);
-  }
-}
-
-function cacheRequest(key: string): Request {
-  return new Request(CACHE_ORIGIN + encodeURIComponent(key), { method: "GET" });
-}
+const cacheRequest = (key: string) =>
+  new Request(CACHE_ORIGIN + encodeURIComponent(key));
 
 // Workers expose the default Cache API instance as `caches.default`. The
 // generated DOM types only describe the browser CacheStorage shape.
-function defaultCache(): Cache {
-  return (caches as unknown as { default: Cache }).default;
+const defaultCache = () => (caches as unknown as { default: Cache }).default;
+
+function trim() {
+  for (const key of store.keys()) {
+    if (store.size <= MAX_ENTRIES) break;
+    store.delete(key);
+  }
 }
 
 async function readL2<T>(key: string): Promise<T | undefined> {
   try {
     const response = await defaultCache().match(cacheRequest(key));
-    if (!response) return undefined;
-    return (await response.json()) as T;
+    return response ? ((await response.json()) as T) : undefined;
   } catch {
     return undefined;
   }
@@ -61,13 +56,10 @@ export async function cached<T>(
   load: () => Promise<T>,
 ): Promise<T> {
   const hit = store.get(key);
-  if (hit) {
-    if (hit.expiresAt > Date.now()) {
-      store.delete(key);
-      store.set(key, hit);
-      return hit.value as T;
-    }
+  if (hit && hit.expiresAt > Date.now()) {
     store.delete(key);
+    store.set(key, hit);
+    return hit.value as T;
   }
 
   const shared = await readL2<T>(key);

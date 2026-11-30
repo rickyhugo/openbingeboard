@@ -24,10 +24,6 @@ export function countryName(code: CountryCode): string {
 
 export function writeCountryCookie(code: CountryCode): void {
   if (typeof document === "undefined") return;
-  document.cookie =
-    COUNTRY_COOKIE +
-    "=" +
-    code +
-    "; path=/; max-age=31536000; SameSite=Lax" +
-    (window.location.protocol === "https:" ? "; Secure" : "");
+  const secure = window.location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `${COUNTRY_COOKIE}=${code}; path=/; max-age=31536000; SameSite=Lax${secure}`;
 }

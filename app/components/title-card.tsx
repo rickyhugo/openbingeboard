@@ -18,6 +18,7 @@ export function TitleCard({
     (offer, index, all) =>
       all.findIndex((other) => other.providerId === offer.providerId) === index,
   );
+  const firstProvider = uniqueProviders[0];
 
   return (
     <Link
@@ -61,15 +62,14 @@ export function TitleCard({
 
         <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent p-1.5 pt-6">
           <div className="flex flex-wrap gap-1">
-            {uniqueProviders.slice(0, 1).map((offer) => (
+            {firstProvider && (
               <ProviderChip
-                key={`${offer.providerId}-${offer.monetization}`}
-                name={offer.providerName}
-                monetization={offer.monetization}
+                name={firstProvider.providerName}
+                monetization={firstProvider.monetization}
                 compact
                 tone="overlay"
               />
-            ))}
+            )}
             {uniqueProviders.length > 1 && (
               <span className="inline-flex h-5 items-center border border-white/20 bg-black/80 px-1.5 font-mono text-[10px] text-white">
                 +{uniqueProviders.length - 1}

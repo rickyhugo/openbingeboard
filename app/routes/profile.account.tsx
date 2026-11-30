@@ -11,7 +11,6 @@ export function meta() {
 export default function ProfileAccount() {
   const profile = useProfile();
   const location = useLocation();
-  // Send the user back to the page they came from after sign-in.
   const signInTo =
     "/login?mode=signin&next=" + encodeURIComponent(location.pathname);
 

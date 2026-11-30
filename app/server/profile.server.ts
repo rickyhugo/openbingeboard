@@ -8,12 +8,7 @@ export async function getProfile(userId: string): Promise<ProfileState> {
     .bind(userId)
     .first<{ data: string }>();
 
-  if (!row) return parseProfile(null);
-  try {
-    return parseProfile(JSON.parse(row.data));
-  } catch {
-    return EMPTY_PROFILE;
-  }
+  return row ? parseProfile(row.data) : EMPTY_PROFILE;
 }
 
 export async function saveProfile(

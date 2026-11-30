@@ -40,7 +40,7 @@ export function meta({ loaderData }: Route.MetaArgs) {
 export default function Library({ loaderData }: Route.ComponentProps) {
   const { mode } = loaderData;
   const navigate = useNavigate();
-  const location = useLocation();
+  const { pathname } = useLocation();
   const root = useRouteLoaderData<typeof rootLoader>("root");
   const country = root?.country ?? "SE";
   const { state, hydrated } = useProfile();
@@ -49,17 +49,13 @@ export default function Library({ loaderData }: Route.ComponentProps) {
   const label = mode === "watched" ? "Watched" : "Want to watch";
   const scrollerRef = useRef<HTMLDivElement>(null);
 
-  // The grid scrolls an inner container, so <ScrollRestoration>'s
-  // window-level restore does not cover it. Restore by list path. The grid
-  // fetches its titles asynchronously, so the scroller may be too short on
-  // mount; re-apply the saved offset once its content grows.
-  const scrollKey = "grid:" + location.pathname;
+  // <ScrollRestoration> only restores the window, and the grid fetches its
+  // titles asynchronously, so re-apply the saved offset once content grows.
+  const scrollKey = "grid:" + pathname;
   useEffect(() => {
     const el = scrollerRef.current;
     if (!el) return;
     const saved = sessionStorage.getItem(scrollKey);
-    // Saved offset means a return visit (e.g. back from a title); otherwise
-    // this is a fresh navigation — start at top.
     if (!saved) {
       el.scrollTop = 0;
       return;
@@ -74,12 +70,6 @@ export default function Library({ loaderData }: Route.ComponentProps) {
     for (const child of el.children) observer.observe(child);
     return () => observer.disconnect();
   }, [scrollKey]);
-
-  function surprise() {
-    if (ids.length === 0) return;
-    const id = ids[Math.floor(Math.random() * ids.length)];
-    navigate("/title/" + encodeURIComponent(id));
-  }
 
   return (
     <main className="flex min-h-0 flex-1 flex-col">
@@ -108,7 +98,11 @@ export default function Library({ loaderData }: Route.ComponentProps) {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={surprise}
+                onClick={() => {
+                  if (ids.length === 0) return;
+                  const id = ids[Math.floor(Math.random() * ids.length)];
+                  navigate("/title/" + encodeURIComponent(id));
+                }}
                 disabled={!hydrated || ids.length === 0}
               >
                 <Sparkle weight="bold" />

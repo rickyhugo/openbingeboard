@@ -19,6 +19,17 @@ interface SearchBody {
   dim?: unknown;
 }
 
+const numberIn = (value: unknown, min: number, max = Infinity) =>
+  typeof value === "number" && value >= min && value <= max ? value : undefined;
+
+const integerIn = (value: unknown, min: number, max = Infinity) =>
+  typeof value === "number" &&
+  Number.isInteger(value) &&
+  value >= min &&
+  value <= max
+    ? value
+    : undefined;
+
 export async function action({ request }: Route.ActionArgs) {
   if (request.method !== "POST") {
     return Response.json({ error: "Method not allowed" }, { status: 405 });
@@ -67,74 +78,28 @@ export async function action({ request }: Route.ActionArgs) {
       ].slice(0, 20)
     : [];
 
-  const kind =
-    body.kind === "movie" || body.kind === "series" ? body.kind : undefined;
-
-  const minRating =
-    typeof body.minRating === "number" &&
-    Number.isFinite(body.minRating) &&
-    body.minRating > 0 &&
-    body.minRating <= 10
-      ? body.minRating
-      : 0;
-
-  const maxRating =
-    typeof body.maxRating === "number" &&
-    Number.isFinite(body.maxRating) &&
-    body.maxRating > 0 &&
-    body.maxRating <= 10
-      ? body.maxRating
-      : null;
-
-  const yearFrom =
-    typeof body.yearFrom === "number" &&
-    Number.isInteger(body.yearFrom) &&
-    body.yearFrom >= 1900 &&
-    body.yearFrom <= 2100
-      ? body.yearFrom
-      : undefined;
-
-  const yearTo =
-    typeof body.yearTo === "number" &&
-    Number.isInteger(body.yearTo) &&
-    body.yearTo >= 1900 &&
-    body.yearTo <= 2100
-      ? body.yearTo
-      : undefined;
-
-  const genre =
-    typeof body.genre === "number" &&
-    Number.isInteger(body.genre) &&
-    body.genre > 0
-      ? body.genre
-      : undefined;
-
-  const monetization =
-    body.monetization === "flatrate" ||
-    body.monetization === "rent" ||
-    body.monetization === "buy" ||
-    body.monetization === "ads" ||
-    body.monetization === "free"
-      ? body.monetization
-      : undefined;
-
-  const reference =
-    typeof body.reference === "string"
-      ? body.reference.trim().slice(0, 120) || null
-      : null;
-
-  const country = countryFromRequest(request);
   const result = await runQuery(
-    searchSemanticTitles(country, services, vector, {
-      kind,
+    searchSemanticTitles(countryFromRequest(request), services, vector, {
+      kind:
+        body.kind === "movie" || body.kind === "series" ? body.kind : undefined,
       limit: 18,
-      minRating,
-      maxRating,
-      yearFrom,
-      yearTo,
-      genre,
-      monetization,
-      reference,
+      minRating: numberIn(body.minRating, 0, 10) || 0,
+      maxRating: numberIn(body.maxRating, 0, 10) || null,
+      yearFrom: integerIn(body.yearFrom, 1900, 2100),
+      yearTo: integerIn(body.yearTo, 1900, 2100),
+      genre: integerIn(body.genre, 1),
+      monetization:
+        body.monetization === "flatrate" ||
+        body.monetization === "rent" ||
+        body.monetization === "buy" ||
+        body.monetization === "ads" ||
+        body.monetization === "free"
+          ? body.monetization
+          : undefined,
+      reference:
+        typeof body.reference === "string"
+          ? body.reference.trim().slice(0, 120) || null
+          : null,
     }),
   );
 

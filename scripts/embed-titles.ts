@@ -106,14 +106,11 @@ async function loadTitles(): Promise<TitleRecord[]> {
 
   for (let offset = 0; ; offset += pageSize) {
     const page = await query<TitleRecord>(
-      "SELECT t.id, t.name, t.original_name AS originalName, t.year, " +
-        "t.kind, t.overview, " +
-        "(SELECT GROUP_CONCAT(g.name, ', ') FROM title_genre tg " +
-        "JOIN genre g ON g.id = tg.genre_id WHERE tg.title_id = t.id) AS genres " +
-        "FROM title t ORDER BY t.id LIMIT " +
-        pageSize +
-        " OFFSET " +
-        offset,
+      `SELECT t.id, t.name, t.original_name AS originalName, t.year,
+        t.kind, t.overview,
+        (SELECT GROUP_CONCAT(g.name, ', ') FROM title_genre tg
+          JOIN genre g ON g.id = tg.genre_id WHERE tg.title_id = t.id) AS genres
+      FROM title t ORDER BY t.id LIMIT ${pageSize} OFFSET ${offset}`,
     );
     rows.push(...page);
     if (page.length < pageSize) break;
@@ -124,11 +121,8 @@ async function loadTitles(): Promise<TitleRecord[]> {
 
 async function loadHashes(): Promise<Map<string, string | null>> {
   const rows = await query<{ id: string; hash: string | null }>(
-    "SELECT title_id AS id, content_hash AS hash FROM title_embedding " +
-      "WHERE model = " +
-      sqlString(EMBEDDING_MODEL_KEY) +
-      " AND dim = " +
-      EMBEDDING_MODEL.dim,
+    `SELECT title_id AS id, content_hash AS hash FROM title_embedding
+    WHERE model = ${sqlString(EMBEDDING_MODEL_KEY)} AND dim = ${EMBEDDING_MODEL.dim}`,
   );
   return new Map(rows.map((row) => [row.id, row.hash]));
 }
@@ -154,12 +148,7 @@ async function main() {
 
   const skipped = titles.length - pending.length;
   console.log(
-    "titles " +
-      titles.length +
-      ", to embed " +
-      pending.length +
-      ", unchanged " +
-      skipped,
+    `titles ${titles.length}, to embed ${pending.length}, unchanged ${skipped}`,
   );
   if (pending.length === 0) {
     mkdirSync(dirname(out), { recursive: true });
@@ -167,7 +156,7 @@ async function main() {
     return;
   }
 
-  console.log("loading " + EMBEDDING_MODEL.id + "@" + EMBEDDING_MODEL.revision);
+  console.log(`loading ${EMBEDDING_MODEL.id}${EMBEDDING_MODEL.revision}`);
   const extractor = await pipeline("feature-extraction", EMBEDDING_MODEL.id, {
     dtype: EMBEDDING_MODEL.dtype,
     device: "cpu",
@@ -186,44 +175,33 @@ async function main() {
 
     batch.forEach((item, vectorIndex) => {
       statements.push(
-        "INSERT INTO title_embedding " +
-          "(title_id, model, dim, vector, content_hash, updated_at) VALUES (" +
-          sqlString(item.title.id) +
-          ", " +
-          sqlString(EMBEDDING_MODEL_KEY) +
-          ", " +
-          EMBEDDING_MODEL.dim +
-          ", " +
-          sqlString(encodeVector(vectors[vectorIndex])) +
-          ", " +
-          sqlString(item.hash) +
-          ", " +
-          Date.now() +
-          ") ON CONFLICT(title_id) DO UPDATE SET " +
-          "model=excluded.model, dim=excluded.dim, vector=excluded.vector, " +
-          "content_hash=excluded.content_hash, updated_at=excluded.updated_at;",
+        `INSERT INTO title_embedding (title_id, model, dim, vector, content_hash, updated_at) VALUES (${[
+          sqlString(item.title.id),
+          sqlString(EMBEDDING_MODEL_KEY),
+          EMBEDDING_MODEL.dim,
+          sqlString(encodeVector(vectors[vectorIndex])),
+          sqlString(item.hash),
+          Date.now(),
+        ].join(
+          ", ",
+        )}) ON CONFLICT(title_id) DO UPDATE SET model=excluded.model, dim=excluded.dim, vector=excluded.vector, content_hash=excluded.content_hash, updated_at=excluded.updated_at;`,
       );
     });
 
     console.log(
-      "embedded " +
-        Math.min(index + batch.length, pending.length) +
-        "/" +
-        pending.length,
+      `embedded ${Math.min(index + batch.length, pending.length)}/${pending.length}`,
     );
   }
 
   if (!args.has("limit")) {
     statements.push(
-      "DELETE FROM title_embedding WHERE model <> " +
-        sqlString(EMBEDDING_MODEL_KEY) +
-        ";",
+      `DELETE FROM title_embedding WHERE model <> ${sqlString(EMBEDDING_MODEL_KEY)};`,
     );
   }
 
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, statements.join("\n") + "\n");
-  console.log("wrote " + out + " (" + statements.length + " statements)");
+  console.log(`wrote ${out} (${statements.length} statements)`);
 }
 
 await main();

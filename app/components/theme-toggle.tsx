@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Monitor, Moon, Sun } from "@phosphor-icons/react/dist/ssr";
 import { cn } from "cn";
-import type { Theme } from "~/lib/theme";
+import { THEME_COOKIE, type Theme } from "~/lib/theme";
 
 const OPTIONS = [
   { value: "light", label: "Light", icon: Sun },
@@ -28,13 +28,6 @@ export function ThemeToggle({ initial }: { initial: Theme }) {
     return () => media.removeEventListener("change", onChange);
   }, [theme]);
 
-  function pick(next: Theme) {
-    setTheme(next);
-    document.cookie =
-      "theme=" + next + "; path=/; max-age=31536000; SameSite=Lax";
-    applyTheme(next);
-  }
-
   return (
     <div
       role="radiogroup"
@@ -49,7 +42,11 @@ export function ThemeToggle({ initial }: { initial: Theme }) {
           aria-checked={theme === option.value}
           title={option.label}
           aria-label={option.label + " theme"}
-          onClick={() => pick(option.value)}
+          onClick={() => {
+            setTheme(option.value);
+            document.cookie = `${THEME_COOKIE}=${option.value}; path=/; max-age=31536000; SameSite=Lax`;
+            applyTheme(option.value);
+          }}
           className={cn(
             "grid size-6 place-items-center transition-colors",
             theme === option.value

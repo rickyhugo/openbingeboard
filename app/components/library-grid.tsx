@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { BookmarkSimple } from "@phosphor-icons/react/dist/ssr";
 import { buttonVariants } from "~/components/ui/button";
@@ -50,12 +50,8 @@ export function LibraryGrid({
     return () => controller.abort();
   }, [key, region]);
 
-  const ordered = useMemo(() => {
-    const byId = new Map(titles.map((title) => [title.id, title]));
-    return ids
-      .map((id) => byId.get(id))
-      .filter((title): title is TitleRow => title !== undefined);
-  }, [ids, titles]);
+  const byId = new Map(titles.map((title) => [title.id, title]));
+  const ordered = ids.flatMap((id) => byId.get(id) ?? []);
 
   if (ids.length === 0) {
     return (
@@ -95,7 +91,7 @@ export function LibraryGrid({
 
   if (ordered.length === 0) {
     return (
-      <p className=" border border-dashed border-border bg-card/40 p-8 text-sm text-muted-foreground">
+      <p className="border border-dashed border-border bg-card/40 p-8 text-sm text-muted-foreground">
         These titles are not in the current catalogue.
       </p>
     );

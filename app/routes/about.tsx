@@ -43,7 +43,7 @@ export default function About() {
       <div className="mx-auto max-w-5xl px-4 py-10 md:py-12">
         <div className="grid gap-3 sm:grid-cols-3">
           {steps.map((step, index) => (
-            <div key={step.title} className=" border border-border bg-card p-5">
+            <div key={step.title} className="border border-border bg-card p-5">
               <span className="font-mono text-xs text-muted-foreground">
                 {String(index + 1).padStart(2, "0")}
               </span>
@@ -56,7 +56,7 @@ export default function About() {
         </div>
 
         <div className="mt-10 grid gap-4 lg:grid-cols-2">
-          <section className=" border border-border bg-card p-6">
+          <section className="border border-border bg-card p-6">
             <h2 className="text-base font-semibold tracking-tight">
               Data and attribution
             </h2>
@@ -99,7 +99,7 @@ export default function About() {
             </div>
           </section>
 
-          <section className=" border border-border bg-card p-6">
+          <section className="border border-border bg-card p-6">
             <h2 className="text-base font-semibold tracking-tight">
               Licensing
             </h2>

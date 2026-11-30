@@ -55,24 +55,20 @@ function extractRating(input: string): { text: string; minRating: number } {
 }
 
 function extractReference(text: string): string | null {
-  let match: RegExpMatchArray | null = null;
-  for (const pattern of REFERENCE_PATTERNS) {
-    match = text.match(pattern);
-    if (match) break;
-  }
+  const match = REFERENCE_PATTERNS.map((pattern) => text.match(pattern)).find(
+    (found) => found !== null,
+  );
   if (!match) return null;
 
   const raw = match[1].trim();
   const stop = raw.search(REFERENCE_STOP);
-  const phrase = (stop >= 0 ? raw.slice(0, stop) : raw).trim();
-
-  const cleaned = phrase
+  const cleaned = (stop >= 0 ? raw.slice(0, stop) : raw)
+    .trim()
     .replace(/^["'“”‘’]+|["'“”‘’]+$/g, "")
     .replace(/[.,;:!?]+$/g, "")
     .trim();
 
-  if (!cleaned) return null;
-  return cleaned.slice(0, 80).trim();
+  return cleaned ? cleaned.slice(0, 80).trim() : null;
 }
 
 function extractKind(text: string): QueryConstraints["kind"] {

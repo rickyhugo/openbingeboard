@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import {
   ArrowRight,
@@ -71,6 +71,71 @@ const MOBILE_SHEET_BODY =
 const MOBILE_SHEET_FOOTER =
   "sticky bottom-0 z-10 shrink-0 border-t border-border bg-popover p-4";
 
+function ResponsiveSurface({
+  mobile,
+  open,
+  onOpenChange,
+  trigger,
+  title,
+  onDone,
+  header,
+  footer,
+  sheetFooter,
+  className = "w-64",
+  children,
+}: {
+  mobile: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  trigger: ReactElement;
+  title: string;
+  onDone: () => void;
+  header?: ReactNode;
+  footer?: ReactNode;
+  sheetFooter?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}) {
+  if (!mobile) {
+    return (
+      <Popover open={open} onOpenChange={onOpenChange}>
+        <PopoverTrigger render={trigger} />
+        <PopoverContent align="start" className={className}>
+          {header}
+          {children}
+          {footer}
+        </PopoverContent>
+      </Popover>
+    );
+  }
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetTrigger render={trigger} />
+      <SheetContent
+        side="bottom"
+        showCloseButton={false}
+        className={MOBILE_SHEET}
+      >
+        <div className={MOBILE_SHEET_HEADER}>
+          <SheetTitle>{title}</SheetTitle>
+          <button
+            type="button"
+            onClick={onDone}
+            className="text-[11px] font-medium text-muted-foreground hover:text-foreground"
+          >
+            Done
+          </button>
+        </div>
+        <div className={MOBILE_SHEET_BODY}>{children}</div>
+        {sheetFooter ? (
+          <div className={MOBILE_SHEET_FOOTER}>{sheetFooter}</div>
+        ) : null}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
 export function FilterBar({
   filters,
   providers,
@@ -104,14 +169,8 @@ export function FilterBar({
   }, [filters.providers.join(",")]);
 
   function apply(patch: Partial<Filters>) {
-    const params = toSearchParams(filters, { ...patch, page: 1 });
-    const search = params.toString();
+    const search = toSearchParams(filters, { ...patch, page: 1 }).toString();
     navigate(search ? "/?" + search : "/");
-  }
-
-  function applyDraft() {
-    apply(draft);
-    setSheetOpen(false);
   }
 
   function applyServices() {
@@ -119,34 +178,11 @@ export function FilterBar({
     setServicesOpen(false);
   }
 
-  function resetAll() {
-    navigate("/");
-    setFiltersOpen(false);
-    setSheetOpen(false);
-  }
-
-  function clearAllFilters() {
-    const params = toSearchParams(clearFilters(filters));
-    const search = params.toString();
-    navigate(search ? "/?" + search : "/");
-  }
-
   function updateDraft(patch: Partial<Filters>) {
     setDraft((current) => ({ ...current, ...patch, page: 1 }));
   }
 
-  function submitSearch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    apply({ q: query });
-  }
-
-  const providerName = (id: number) =>
-    providers.find((provider) => provider.id === id)?.name ?? String(id);
-  const genreName = (id: number) =>
-    genres.find((genre) => genre.id === id)?.name ?? String(id);
-
   const filterCount = activeFilterCount(filters);
-  const yearActive = yearRangeActive(filters.year);
 
   // "My services" preset: the services the user checked on their profile.
   const myServices = state.services.filter((id) =>
@@ -158,12 +194,12 @@ export function FilterBar({
     filters.providers.length === myServices.length &&
     myServices.every((id) => filters.providers.includes(id));
 
+  const serviceCount = filters.providers.length;
   const servicesLabel = myServicesActive
     ? "My services"
-    : filters.providers.length === 0
+    : serviceCount === 0
       ? "All services"
-      : filters.providers.length +
-        (filters.providers.length === 1 ? " service" : " services");
+      : serviceCount + (serviceCount === 1 ? " service" : " services");
 
   const chips: { key: string; label: string; clear: Partial<Filters> }[] = [];
   const yearLabel = yearRangeLabel(filters.year);
@@ -181,7 +217,10 @@ export function FilterBar({
   if (filters.genre !== null) {
     chips.push({
       key: "genre",
-      label: "Genre: " + genreName(filters.genre),
+      label:
+        "Genre: " +
+        (genres.find((genre) => genre.id === filters.genre)?.name ??
+          String(filters.genre)),
       clear: { genre: null },
     });
   }
@@ -195,19 +234,57 @@ export function FilterBar({
   for (const id of filters.providers) {
     chips.push({
       key: "provider-" + id,
-      label: providerName(id),
+      label:
+        providers.find((provider) => provider.id === id)?.name ?? String(id),
       clear: {
         providers: filters.providers.filter((provider) => provider !== id),
       },
     });
   }
 
+  const servicesTrigger = (
+    <button
+      type="button"
+      title="Streaming services"
+      aria-label={isMobile ? "Streaming services" : undefined}
+      className={cn(
+        buttonVariants({ variant: "outline", size: "default" }),
+        "px-2 sm:px-2.5",
+        filters.providers.length > 0 && "border-foreground/40 bg-muted",
+      )}
+    >
+      <PlayCircle weight="bold" />
+      <span className="hidden max-w-[9rem] truncate sm:inline">
+        {servicesLabel}
+      </span>
+    </button>
+  );
+
+  const releasedTrigger = (
+    <button
+      type="button"
+      title="Released"
+      aria-label="Filter by release year"
+      className={cn(
+        buttonVariants({ variant: "outline", size: "default" }),
+        "max-w-[8.5rem] px-2 sm:px-2.5",
+        yearRangeActive(filters.year) && "border-foreground/40 bg-muted",
+      )}
+    >
+      <CalendarBlank weight="bold" />
+      <span className="truncate">{yearTriggerLabel(filters.year)}</span>
+    </button>
+  );
+
   return (
     <div className="z-30 shrink-0 border-b border-border/70 bg-card/85 backdrop-blur-xl">
       <div className="mx-auto max-w-7xl px-4 py-3">
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <form
-            onSubmit={submitSearch}
+            onSubmit={(event) => {
+              event.preventDefault();
+              apply({ q: query });
+            }}
             className="relative w-full sm:w-auto sm:min-w-52 sm:flex-1 md:max-w-sm"
           >
             <MagnifyingGlass
@@ -223,7 +300,7 @@ export function FilterBar({
               enterKeyHint="search"
               className="pr-16 pl-9"
             />
-            {query ? (
+            {query && (
               <button
                 type="button"
                 aria-label="Clear search"
@@ -235,7 +312,7 @@ export function FilterBar({
               >
                 <X weight="bold" className="size-3.5" />
               </button>
-            ) : null}
+            )}
             <button
               type="submit"
               aria-label="Search"
@@ -267,175 +344,63 @@ export function FilterBar({
             ))}
           </div>
 
-          {isMobile ? (
-            <Sheet
-              open={servicesOpen}
-              onOpenChange={(open) => {
-                setServicesOpen(open);
-                if (open) setServiceDraft(filters.providers);
-              }}
-            >
-              <SheetTrigger
-                type="button"
-                title="Streaming services"
-                aria-label="Streaming services"
-                className={cn(
-                  buttonVariants({ variant: "outline", size: "default" }),
-                  "px-2 sm:px-2.5",
-                  filters.providers.length > 0 &&
-                    "border-foreground/40 bg-muted",
-                )}
-              >
-                <PlayCircle weight="bold" />
-                <span className="hidden max-w-[9rem] truncate sm:inline">
-                  {servicesLabel}
-                </span>
-              </SheetTrigger>
-              <SheetContent
-                side="bottom"
-                showCloseButton={false}
-                className={MOBILE_SHEET}
-              >
-                <div className={MOBILE_SHEET_HEADER}>
-                  <SheetTitle>Services</SheetTitle>
-                  <button
-                    type="button"
-                    onClick={applyServices}
-                    className="text-[11px] font-medium text-muted-foreground hover:text-foreground"
-                  >
-                    Done
-                  </button>
-                </div>
-                <div className={MOBILE_SHEET_BODY}>
-                  <ProviderPicker
-                    providers={providers}
-                    myServices={myServices}
-                    value={serviceDraft}
-                    onChange={setServiceDraft}
-                  />
-                </div>
-                <div className={MOBILE_SHEET_FOOTER}>
-                  <Button
-                    type="button"
-                    className="w-full"
-                    onClick={applyServices}
-                  >
-                    Apply
-                  </Button>
-                </div>
-              </SheetContent>
-            </Sheet>
-          ) : (
-            <Popover open={servicesOpen} onOpenChange={setServicesOpen}>
-              <PopoverTrigger
-                type="button"
-                title="Streaming services"
-                className={cn(
-                  buttonVariants({ variant: "outline", size: "default" }),
-                  "px-2 sm:px-2.5",
-                  filters.providers.length > 0 &&
-                    "border-foreground/40 bg-muted",
-                )}
-              >
-                <PlayCircle weight="bold" />
-                <span className="hidden max-w-[9rem] truncate sm:inline">
-                  {servicesLabel}
-                </span>
-              </PopoverTrigger>
-              <PopoverContent
-                align="start"
-                className="w-72 max-w-[calc(100vw-2rem)]"
-              >
-                <div className="flex items-baseline justify-between gap-2">
-                  <PopoverTitle>Services</PopoverTitle>
-                  <button
-                    type="button"
-                    onClick={() => setServiceDraft([])}
-                    className="text-[11px] text-muted-foreground hover:text-foreground"
-                  >
-                    Clear
-                  </button>
-                </div>
-                <ProviderPicker
-                  providers={providers}
-                  myServices={myServices}
-                  value={serviceDraft}
-                  onChange={setServiceDraft}
-                />
-                <div className="flex items-center justify-end border-t border-border/70 pt-2.5">
-                  <Button type="button" size="sm" onClick={applyServices}>
-                    Apply
-                  </Button>
-                </div>
-              </PopoverContent>
-            </Popover>
-          )}
+          <ResponsiveSurface
+            mobile={isMobile}
+            open={servicesOpen}
+            onOpenChange={(open) => {
+              setServicesOpen(open);
+              if (open && isMobile) setServiceDraft(filters.providers);
+            }}
+            trigger={servicesTrigger}
+            title="Services"
+            onDone={applyServices}
+            header={
+              <div className="flex items-baseline justify-between gap-2">
+                <PopoverTitle>Services</PopoverTitle>
+                <button
+                  type="button"
+                  onClick={() => setServiceDraft([])}
+                  className="text-[11px] text-muted-foreground hover:text-foreground"
+                >
+                  Clear
+                </button>
+              </div>
+            }
+            footer={
+              <div className="flex items-center justify-end border-t border-border/70 pt-2.5">
+                <Button type="button" size="sm" onClick={applyServices}>
+                  Apply
+                </Button>
+              </div>
+            }
+            sheetFooter={
+              <Button type="button" className="w-full" onClick={applyServices}>
+                Apply
+              </Button>
+            }
+            className="w-72 max-w-[calc(100vw-2rem)]"
+          >
+            <ProviderPicker
+              providers={providers}
+              myServices={myServices}
+              value={serviceDraft}
+              onChange={setServiceDraft}
+            />
+          </ResponsiveSurface>
 
-          {isMobile ? (
-            <Sheet open={releasedOpen} onOpenChange={setReleasedOpen}>
-              <SheetTrigger
-                type="button"
-                title="Released"
-                aria-label="Filter by release year"
-                className={cn(
-                  buttonVariants({ variant: "outline", size: "default" }),
-                  "max-w-[8.5rem] px-2 sm:px-2.5",
-                  yearActive && "border-foreground/40 bg-muted",
-                )}
-              >
-                <CalendarBlank weight="bold" />
-                <span className="truncate">
-                  {yearTriggerLabel(filters.year)}
-                </span>
-              </SheetTrigger>
-              <SheetContent
-                side="bottom"
-                showCloseButton={false}
-                className={MOBILE_SHEET}
-              >
-                <div className={MOBILE_SHEET_HEADER}>
-                  <SheetTitle>Released</SheetTitle>
-                  <button
-                    type="button"
-                    onClick={() => setReleasedOpen(false)}
-                    className="text-[11px] font-medium text-muted-foreground hover:text-foreground"
-                  >
-                    Done
-                  </button>
-                </div>
-                <div className={MOBILE_SHEET_BODY}>
-                  <YearFilterSection
-                    value={filters.year}
-                    onChange={(year) => apply({ year })}
-                  />
-                </div>
-              </SheetContent>
-            </Sheet>
-          ) : (
-            <Popover open={releasedOpen} onOpenChange={setReleasedOpen}>
-              <PopoverTrigger
-                type="button"
-                title="Released"
-                aria-label="Filter by release year"
-                className={cn(
-                  buttonVariants({ variant: "outline", size: "default" }),
-                  "max-w-[8.5rem] px-2 sm:px-2.5",
-                  yearActive && "border-foreground/40 bg-muted",
-                )}
-              >
-                <CalendarBlank weight="bold" />
-                <span className="truncate">
-                  {yearTriggerLabel(filters.year)}
-                </span>
-              </PopoverTrigger>
-              <PopoverContent align="start" className="w-64">
-                <YearFilterSection
-                  value={filters.year}
-                  onChange={(year) => apply({ year })}
-                />
-              </PopoverContent>
-            </Popover>
-          )}
+          <ResponsiveSurface
+            mobile={isMobile}
+            open={releasedOpen}
+            onOpenChange={setReleasedOpen}
+            trigger={releasedTrigger}
+            title="Released"
+            onDone={() => setReleasedOpen(false)}
+          >
+            <YearFilterSection
+              value={filters.year}
+              onChange={(year) => apply({ year })}
+            />
+          </ResponsiveSurface>
 
           <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
             <PopoverTrigger
@@ -449,11 +414,11 @@ export function FilterBar({
             >
               <Funnel weight="bold" />
               <span className="hidden sm:inline">Filters</span>
-              {filterCount > 0 ? (
+              {filterCount > 0 && (
                 <span className="grid size-4 place-items-center bg-foreground font-mono text-[10px] font-semibold text-background">
                   {filterCount}
                 </span>
-              ) : null}
+              )}
             </PopoverTrigger>
             <PopoverContent
               align="start"
@@ -490,7 +455,11 @@ export function FilterBar({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  onClick={resetAll}
+                  onClick={() => {
+                    navigate("/");
+                    setFiltersOpen(false);
+                    setSheetOpen(false);
+                  }}
                 >
                   Reset all
                 </Button>
@@ -522,11 +491,11 @@ export function FilterBar({
               )}
             >
               <Funnel weight="bold" />
-              {filterCount > 0 ? (
+              {filterCount > 0 && (
                 <span className="grid size-4 place-items-center bg-foreground font-mono text-[10px] font-semibold text-background">
                   {filterCount}
                 </span>
-              ) : null}
+              )}
             </SheetTrigger>
             <SheetContent
               side="bottom"
@@ -585,7 +554,7 @@ export function FilterBar({
                   <section className="space-y-2">
                     <div className="flex items-center justify-between">
                       <p className="eyebrow">Services</p>
-                      {draft.providers.length > 0 ? (
+                      {draft.providers.length > 0 && (
                         <button
                           type="button"
                           onClick={() => updateDraft({ providers: [] })}
@@ -593,16 +562,14 @@ export function FilterBar({
                         >
                           Clear
                         </button>
-                      ) : null}
+                      )}
                     </div>
                     <ProviderPicker
                       providers={providers}
                       myServices={myServices}
                       value={draft.providers}
                       onChange={(nextProviders) =>
-                        updateDraft({
-                          providers: [...nextProviders],
-                        })
+                        updateDraft({ providers: nextProviders })
                       }
                     />
                   </section>
@@ -619,7 +586,14 @@ export function FilterBar({
               </div>
 
               <div className={MOBILE_SHEET_FOOTER}>
-                <Button type="button" className="w-full" onClick={applyDraft}>
+                <Button
+                  type="button"
+                  className="w-full"
+                  onClick={() => {
+                    apply(draft);
+                    setSheetOpen(false);
+                  }}
+                >
                   Show {resultCount} {resultCount === 1 ? "result" : "results"}
                 </Button>
               </div>
@@ -673,7 +647,7 @@ export function FilterBar({
           </Popover>
         </div>
 
-        {chips.length > 0 || status ? (
+        {(chips.length > 0 || status) && (
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
             {chips.map((chip) => (
               <button
@@ -686,16 +660,21 @@ export function FilterBar({
                 <X weight="bold" className="size-3 opacity-50" />
               </button>
             ))}
-            {chips.length > 0 ? (
+            {chips.length > 0 && (
               <button
                 type="button"
-                onClick={clearAllFilters}
+                onClick={() => {
+                  const search = toSearchParams(
+                    clearFilters(filters),
+                  ).toString();
+                  navigate(search ? "/?" + search : "/");
+                }}
                 className="ml-1 text-[11px] font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
               >
                 Clear all
               </button>
-            ) : null}
-            {status ? (
+            )}
+            {status && (
               <div
                 role="status"
                 className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 pl-1"
@@ -709,7 +688,7 @@ export function FilterBar({
                     {status.count} {status.count === 1 ? "match" : "matches"}
                   </span>
                 ) : null}
-                {status.kind === "done" && status.anchor ? (
+                {status.kind === "done" && status.anchor && (
                   <span className="text-[11px] text-muted-foreground">
                     Anchored to{" "}
                     <Link
@@ -719,11 +698,11 @@ export function FilterBar({
                       {status.anchor.name}
                     </Link>
                   </span>
-                ) : null}
+                )}
               </div>
-            ) : null}
+            )}
           </div>
-        ) : null}
+        )}
       </div>
     </div>
   );

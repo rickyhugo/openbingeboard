@@ -199,7 +199,7 @@ for (const testCase of CASES) {
   });
 
   if (!response.ok) {
-    console.log("FAIL  " + testCase.query + " (HTTP " + response.status + ")");
+    console.log(`FAIL  ${testCase.query} (HTTP ${response.status})`);
     misses.push(testCase.query);
     continue;
   }
@@ -217,30 +217,17 @@ for (const testCase of CASES) {
       ok = true;
     } catch (cause) {
       console.log(
-        "FAIL  " +
-          testCase.query +
-          " -> " +
-          (cause instanceof Error ? cause.message : String(cause)),
+        `FAIL  ${testCase.query} -> ${cause instanceof Error ? cause.message : String(cause)}`,
       );
     }
     console.log(
-      (ok ? "ok    " : "miss  ") +
-        testCase.query +
-        anchor +
-        " | " +
-        names.slice(0, 5).join("; "),
+      `${ok ? "ok    " : "miss  "}${testCase.query}${anchor} | ${names.slice(0, 5).join("; ")}`,
     );
   } else if (testCase.expect) {
     const rank = names.findIndex((name) => testCase.expect!.test(name));
     ok = rank >= 0 && rank < 5;
     console.log(
-      (ok ? "ok    " : "miss  ") +
-        testCase.query +
-        " -> " +
-        (rank >= 0 ? "rank " + (rank + 1) : "absent") +
-        anchor +
-        " | " +
-        names.slice(0, 3).join("; "),
+      `${ok ? "ok    " : "miss  "}${testCase.query} -> ${rank >= 0 ? "rank " + (rank + 1) : "absent"}${anchor} | ${names.slice(0, 3).join("; ")}`,
     );
   }
 
@@ -248,7 +235,7 @@ for (const testCase of CASES) {
   else misses.push(testCase.query);
 }
 
-console.log("\n" + hits + "/" + CASES.length + " semantic checks passed");
+console.log(`\n${hits}/${CASES.length} semantic checks passed`);
 if (misses.length > 0) {
   console.log("misses: " + misses.join(" | "));
   if (process.argv.includes("--strict")) process.exitCode = 1;

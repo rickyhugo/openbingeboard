@@ -214,7 +214,7 @@ if (!tmdbKey) {
   process.exit(1);
 }
 
-const key: string = tmdbKey;
+const key = tmdbKey;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -229,6 +229,9 @@ const sqlNumber = (value: number | null | undefined) =>
   value === null || value === undefined || Number.isNaN(value)
     ? "NULL"
     : String(value);
+
+const nonEmpty = (value: string | null | undefined) =>
+  value?.trim() || undefined;
 
 class SqlWriter {
   private buffer: string[] = [];
@@ -335,12 +338,6 @@ async function resolveProviders(): Promise<Provider[]> {
   const isAllowed = (provider: Provider) =>
     !EXCLUDED_PROVIDERS.has(provider.id) && !extraExcluded.has(provider.id);
 
-  if (providerMode === "explicit") {
-    return explicitProviders
-      .map((id) => all.find((provider) => provider.id === id))
-      .filter((provider): provider is Provider => provider !== undefined);
-  }
-
   if (providerMode === "auto") {
     return all
       .filter(
@@ -349,9 +346,11 @@ async function resolveProviders(): Promise<Provider[]> {
       .sort((a, b) => a.priority - b.priority);
   }
 
-  return DEFAULT_PROVIDERS.map((id) =>
-    all.find((provider) => provider.id === id),
-  ).filter((provider): provider is Provider => provider !== undefined);
+  const ids =
+    providerMode === "explicit" ? explicitProviders : DEFAULT_PROVIDERS;
+  return ids
+    .map((id) => all.find((provider) => provider.id === id))
+    .filter((provider): provider is Provider => provider !== undefined);
 }
 
 async function discover(kind: Kind, providerId: number, page: number) {
@@ -383,7 +382,7 @@ function toTitle(
   // scrape can miss a provider. Always keep a page to open.
   const watchLink =
     watch?.link ??
-    `https://www.themoviedb.org/${kind === "movie" ? "movie" : "tv"}/${detail.id}/watch?locale=${region}`;
+    `https://www.themoviedb.org/${mediaPath(kind)}/${detail.id}/watch?locale=${region}`;
   const offers: Offer[] = [];
 
   for (const monetization of MONETIZATIONS) {
@@ -414,15 +413,14 @@ function toTitle(
       (item) => item.iso_639_1 === "en" && item.iso_3166_1 === "US",
     ) ?? translations.find((item) => item.iso_639_1 === "en");
   const overview = english?.data?.overview?.trim() || detail.overview || null;
-  const nonEmpty = (value: string | null | undefined) => {
-    const trimmed = value?.trim();
-    return trimmed ? trimmed : undefined;
-  };
+  const name = (kind === "movie" ? detail.title : detail.name) ?? "Untitled";
+  const originalName =
+    (kind === "movie" ? detail.original_title : detail.original_name) ?? null;
   const searchTitle =
     nonEmpty(english?.data?.title) ??
     nonEmpty(english?.data?.name) ??
-    nonEmpty(kind === "movie" ? detail.original_title : detail.original_name) ??
-    nonEmpty(kind === "movie" ? detail.title : detail.name) ??
+    nonEmpty(originalName) ??
+    nonEmpty(name) ??
     "Untitled";
 
   return {
@@ -430,9 +428,8 @@ function toTitle(
     tmdbId: detail.id,
     kind,
     imdbId: detail.external_ids?.imdb_id ?? null,
-    name: (kind === "movie" ? detail.title : detail.name) ?? "Untitled",
-    originalName:
-      (kind === "movie" ? detail.original_title : detail.original_name) ?? null,
+    name,
+    originalName,
     searchTitle,
     year: Number.isInteger(parsedYear) ? parsedYear : null,
     overview,
@@ -587,112 +584,92 @@ async function justwatchLinks(
 }
 
 function providerStatement(provider: Provider) {
-  return (
-    "INSERT INTO provider (id, name, logo_path, display_priority) VALUES (" +
-    [
-      sqlNumber(provider.id),
-      sqlString(provider.name),
-      sqlString(provider.logoPath),
-      sqlNumber(provider.priority),
-    ].join(", ") +
-    ") ON CONFLICT(id) DO UPDATE SET name=excluded.name, logo_path=excluded.logo_path, display_priority=excluded.display_priority;"
-  );
+  const values = [
+    sqlNumber(provider.id),
+    sqlString(provider.name),
+    sqlString(provider.logoPath),
+    sqlNumber(provider.priority),
+  ].join(", ");
+  return `INSERT INTO provider (id, name, logo_path, display_priority) VALUES (${values}) ON CONFLICT(id) DO UPDATE SET name=excluded.name, logo_path=excluded.logo_path, display_priority=excluded.display_priority;`;
 }
 
 function writeTitle(writer: SqlWriter, title: Title, timestamp: number) {
-  writer.add(
-    "INSERT INTO title (id, tmdb_id, kind, imdb_id, name, original_name, year, overview, poster_path, backdrop_path, runtime, tmdb_vote, tmdb_votes, popularity, updated_at) VALUES (" +
-      [
-        sqlString(title.id),
-        sqlNumber(title.tmdbId),
-        sqlString(title.kind),
-        sqlString(title.imdbId),
-        sqlString(title.name),
-        sqlString(title.originalName),
-        sqlNumber(title.year),
-        sqlString(title.overview),
-        sqlString(title.posterPath),
-        sqlString(title.backdropPath),
-        sqlNumber(title.runtime),
-        sqlNumber(title.tmdbVote),
-        sqlNumber(title.tmdbVotes),
-        sqlNumber(title.popularity),
-        sqlNumber(timestamp),
-      ].join(", ") +
-      ") ON CONFLICT(id) DO UPDATE SET name=excluded.name, original_name=excluded.original_name, year=excluded.year, overview=excluded.overview, poster_path=excluded.poster_path, backdrop_path=excluded.backdrop_path, runtime=excluded.runtime, tmdb_vote=excluded.tmdb_vote, tmdb_votes=excluded.tmdb_votes, popularity=excluded.popularity, imdb_id=excluded.imdb_id, updated_at=excluded.updated_at;",
-  );
+  const id = sqlString(title.id);
+
+  const values = [
+    id,
+    sqlNumber(title.tmdbId),
+    sqlString(title.kind),
+    sqlString(title.imdbId),
+    sqlString(title.name),
+    sqlString(title.originalName),
+    sqlNumber(title.year),
+    sqlString(title.overview),
+    sqlString(title.posterPath),
+    sqlString(title.backdropPath),
+    sqlNumber(title.runtime),
+    sqlNumber(title.tmdbVote),
+    sqlNumber(title.tmdbVotes),
+    sqlNumber(title.popularity),
+    sqlNumber(timestamp),
+  ].join(", ");
 
   writer.add(
-    "DELETE FROM title_genre WHERE title_id = " + sqlString(title.id) + ";",
+    `INSERT INTO title (id, tmdb_id, kind, imdb_id, name, original_name, year, overview, poster_path, backdrop_path, runtime, tmdb_vote, tmdb_votes, popularity, updated_at) VALUES (${values})
+    ON CONFLICT(id) DO UPDATE SET name=excluded.name, original_name=excluded.original_name, year=excluded.year, overview=excluded.overview, poster_path=excluded.poster_path, backdrop_path=excluded.backdrop_path, runtime=excluded.runtime, tmdb_vote=excluded.tmdb_vote, tmdb_votes=excluded.tmdb_votes, popularity=excluded.popularity, imdb_id=excluded.imdb_id, updated_at=excluded.updated_at;`,
   );
+
+  writer.add(`DELETE FROM title_genre WHERE title_id = ${id};`);
   for (const genre of title.genres) {
     writer.add(
-      "INSERT INTO genre (id, name) VALUES (" +
-        sqlNumber(genre.id) +
-        ", " +
-        sqlString(genre.name) +
-        ") ON CONFLICT(id) DO UPDATE SET name=excluded.name;",
+      `INSERT INTO genre (id, name) VALUES (${sqlNumber(genre.id)}, ${sqlString(genre.name)}) ON CONFLICT(id) DO UPDATE SET name=excluded.name;`,
     );
     writer.add(
-      "INSERT OR IGNORE INTO title_genre (title_id, genre_id) VALUES (" +
-        sqlString(title.id) +
-        ", " +
-        sqlNumber(genre.id) +
-        ");",
+      `INSERT OR IGNORE INTO title_genre (title_id, genre_id) VALUES (${id}, ${sqlNumber(genre.id)});`,
     );
   }
 
   writer.add(
-    "DELETE FROM offer WHERE title_id = " +
-      sqlString(title.id) +
-      " AND region = " +
-      sqlString(region) +
-      ";",
+    `DELETE FROM offer WHERE title_id = ${id} AND region = ${sqlString(region)};`,
   );
   for (const offer of title.offers) {
     writer.add(providerStatement(offer.provider));
+    const values = [
+      id,
+      sqlNumber(offer.provider.id),
+      sqlString(region),
+      sqlString(offer.monetization),
+      sqlString(offer.link),
+      sqlNumber(timestamp),
+    ].join(", ");
     writer.add(
-      "INSERT INTO offer (title_id, provider_id, region, monetization, link, updated_at) VALUES (" +
-        [
-          sqlString(title.id),
-          sqlNumber(offer.provider.id),
-          sqlString(region),
-          sqlString(offer.monetization),
-          sqlString(offer.link),
-          sqlNumber(timestamp),
-        ].join(", ") +
-        ") ON CONFLICT(title_id, provider_id, region, monetization) DO UPDATE SET link=COALESCE(excluded.link, offer.link), updated_at=excluded.updated_at;",
+      `INSERT INTO offer (title_id, provider_id, region, monetization, link, updated_at) VALUES (${values}) ON CONFLICT(title_id, provider_id, region, monetization) DO UPDATE SET link=COALESCE(excluded.link, offer.link), updated_at=excluded.updated_at;`,
     );
   }
 
   for (const rating of title.ratings) {
+    const values = [
+      id,
+      sqlString(rating.source),
+      sqlNumber(rating.score),
+      sqlNumber(rating.scale),
+      sqlNumber(rating.votes),
+      sqlString(rating.url),
+      sqlNumber(timestamp),
+    ].join(", ");
     writer.add(
-      "INSERT INTO rating (title_id, source, score, scale, votes, url, fetched_at) VALUES (" +
-        [
-          sqlString(title.id),
-          sqlString(rating.source),
-          sqlNumber(rating.score),
-          sqlNumber(rating.scale),
-          sqlNumber(rating.votes),
-          sqlString(rating.url),
-          sqlNumber(timestamp),
-        ].join(", ") +
-        ") ON CONFLICT(title_id, source) DO UPDATE SET score=excluded.score, scale=excluded.scale, votes=excluded.votes, url=excluded.url, fetched_at=excluded.fetched_at;",
+      `INSERT INTO rating (title_id, source, score, scale, votes, url, fetched_at) VALUES (${values}) ON CONFLICT(title_id, source) DO UPDATE SET score=excluded.score, scale=excluded.scale, votes=excluded.votes, url=excluded.url, fetched_at=excluded.fetched_at;`,
     );
   }
 
+  writer.add(`DELETE FROM title_fts WHERE title_id = ${id};`);
   writer.add(
-    "DELETE FROM title_fts WHERE title_id = " + sqlString(title.id) + ";",
-  );
-  writer.add(
-    "INSERT INTO title_fts (title_id, name, original_name, overview) VALUES (" +
-      [
-        sqlString(title.id),
-        sqlString(title.name),
-        sqlString(title.originalName),
-        sqlString(title.overview),
-      ].join(", ") +
-      ");",
+    `INSERT INTO title_fts (title_id, name, original_name, overview) VALUES (${[
+      id,
+      sqlString(title.name),
+      sqlString(title.originalName),
+      sqlString(title.overview),
+    ].join(", ")});`,
   );
 }
 
@@ -705,10 +682,7 @@ async function main() {
   }
 
   log(
-    "providers " +
-      providers.length +
-      ": " +
-      providers.map((provider) => provider.id + "=" + provider.name).join(", "),
+    `providers ${providers.length}: ${providers.map((provider) => provider.id + "=" + provider.name).join(", ")}`,
   );
 
   if (omdbToken) {
@@ -741,16 +715,7 @@ async function main() {
           });
         }
         log(
-          "discover " +
-            kind +
-            " provider=" +
-            provider.id +
-            " page=" +
-            page +
-            "/" +
-            Math.min(pages, result.total_pages) +
-            " +" +
-            result.results.length,
+          `discover ${kind} provider=${provider.id} page=${page}/${Math.min(pages, result.total_pages)} +${result.results.length}`,
         );
         if (page >= result.total_pages) break;
         await sleep(50);
@@ -773,7 +738,6 @@ async function main() {
   let titles = 0;
   let offers = 0;
   let omdbCalls = 0;
-  let omdbExhausted = false;
   let deepLinkCount = 0;
   let justWatchFailures = 0;
   let justWatchDisabled = !useJustWatch;
@@ -804,12 +768,7 @@ async function main() {
         });
       }
 
-      if (
-        title.imdbId &&
-        omdbToken &&
-        omdbCalls < omdbLimit &&
-        !omdbExhausted
-      ) {
+      if (title.imdbId && omdbToken && omdbCalls < omdbLimit) {
         const scores = await omdb(title.imdbId);
         omdbCalls += 1;
         if (scores?.rt !== undefined) {
@@ -863,16 +822,7 @@ async function main() {
       titles += 1;
       offers += title.offers.length;
       log(
-        "title " +
-          (index + 1) +
-          "/" +
-          items.length +
-          " " +
-          title.id +
-          " offers=" +
-          title.offers.length +
-          " links=" +
-          linked,
+        `title ${index + 1}/${items.length} ${title.id} offers=${title.offers.length} links=${linked}`,
       );
       await sleep(40);
     } catch (error) {
@@ -883,34 +833,20 @@ async function main() {
 
   const finishedAt = Math.floor(Date.now() / 1000);
   writer.add(
-    "INSERT INTO ingest_run (region, started_at, finished_at, titles_seen, offers_upserted, status) VALUES (" +
-      [
-        sqlString(region),
-        sqlNumber(startedAt),
-        sqlNumber(finishedAt),
-        sqlNumber(titles),
-        sqlNumber(offers),
-        sqlString(failures === 0 ? "ok" : "failed"),
-      ].join(", ") +
-      ");",
+    `INSERT INTO ingest_run (region, started_at, finished_at, titles_seen, offers_upserted, status) VALUES (${[
+      sqlString(region),
+      sqlNumber(startedAt),
+      sqlNumber(finishedAt),
+      sqlNumber(titles),
+      sqlNumber(offers),
+      sqlString(failures === 0 ? "ok" : "failed"),
+    ].join(", ")});`,
   );
 
   const files = writer.finish();
 
   log(
-    "done: " +
-      titles +
-      " titles, " +
-      offers +
-      " offers, " +
-      deepLinkCount +
-      " deep links, " +
-      failures +
-      " failures, " +
-      omdbCalls +
-      " OMDb calls, " +
-      writer.statements +
-      " statements",
+    `done: ${titles} titles, ${offers} offers, ${deepLinkCount} deep links, ${failures} failures, ${omdbCalls} OMDb calls, ${writer.statements} statements`,
   );
   if (files.length > 0) {
     log("wrote " + files.length + " chunks to " + out + ".part-*.sql");

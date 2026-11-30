@@ -68,23 +68,20 @@ function decodeVector(value: string): Float32Array {
 
 function normalize(vector: readonly number[]): Float32Array | null {
   if (vector.length !== EMBEDDING_MODEL.dim) return null;
-  const normalized = new Float32Array(vector);
-  return normalizeInPlace(normalized) ? normalized : null;
-}
 
-function normalizeInPlace(vector: Float32Array): boolean {
+  const normalized = new Float32Array(vector);
   let norm = 0;
-  for (const value of vector) {
-    if (!Number.isFinite(value)) return false;
+  for (const value of normalized) {
+    if (!Number.isFinite(value)) return null;
     norm += value * value;
   }
-  if (norm === 0) return false;
+  if (norm === 0) return null;
 
   const scale = 1 / Math.sqrt(norm);
-  for (let index = 0; index < vector.length; index += 1) {
-    vector[index] *= scale;
+  for (let index = 0; index < normalized.length; index += 1) {
+    normalized[index] *= scale;
   }
-  return true;
+  return normalized;
 }
 
 // The cached set holds ~2 MB of base64 vectors. Decode it once per isolate
@@ -111,22 +108,16 @@ function decodeSet(set: VectorSet): Float32Array | null {
   return data;
 }
 
-function dotAt(
-  query: Float32Array,
-  data: Float32Array,
-  offset: number,
+function dot(
+  left: Float32Array,
+  leftOffset: number,
+  right: Float32Array,
+  rightOffset: number,
+  length: number,
 ): number {
   let score = 0;
-  for (let index = 0; index < query.length; index += 1) {
-    score += query[index] * data[offset + index];
-  }
-  return score;
-}
-
-function dotBetween(data: Float32Array, left: number, right: number): number {
-  let score = 0;
-  for (let index = 0; index < EMBEDDING_MODEL.dim; index += 1) {
-    score += data[left + index] * data[right + index];
+  for (let index = 0; index < length; index += 1) {
+    score += left[leftOffset + index] * right[rightOffset + index];
   }
   return score;
 }
@@ -157,16 +148,14 @@ export const searchSemanticTitles = (
 
     // "Similar to Breaking Bad" first narrows the candidate pool to titles
     // close to that reference, then the full prompt orders the pool.
-    let reference: ReferenceTitle | null = null;
-    let referenceOffset: number | null = null;
-    if (options.reference) {
-      const resolved = yield* findTitleByPhrase(options.reference);
-      const position = resolved ? set.ids.indexOf(resolved.id) : -1;
-      if (resolved && position >= 0) {
-        reference = resolved;
-        referenceOffset = position * EMBEDDING_MODEL.dim;
-      }
-    }
+    const resolved = options.reference
+      ? yield* findTitleByPhrase(options.reference)
+      : null;
+    const referencePosition = resolved ? set.ids.indexOf(resolved.id) : -1;
+    const reference: ReferenceTitle | null =
+      resolved && referencePosition >= 0 ? resolved : null;
+    const referenceOffset =
+      reference === null ? null : referencePosition * EMBEDDING_MODEL.dim;
 
     const sql = yield* SqlClient.SqlClient;
     const minRating = options.minRating ?? 0;
@@ -177,16 +166,8 @@ export const searchSemanticTitles = (
       JOIN title t ON t.id = o.title_id
       WHERE o.region = ${region}
         ${options.kind ? sql`AND t.kind = ${options.kind}` : sql``}
-        ${
-          options.yearFrom !== undefined
-            ? sql`AND t.year >= ${options.yearFrom}`
-            : sql``
-        }
-        ${
-          options.yearTo !== undefined
-            ? sql`AND t.year <= ${options.yearTo}`
-            : sql``
-        }
+        ${options.yearFrom !== undefined ? sql`AND t.year >= ${options.yearFrom}` : sql``}
+        ${options.yearTo !== undefined ? sql`AND t.year <= ${options.yearTo}` : sql``}
         ${
           options.genre !== undefined
             ? sql`AND t.id IN (
@@ -194,11 +175,7 @@ export const searchSemanticTitles = (
               )`
             : sql``
         }
-        ${
-          options.monetization
-            ? sql`AND o.monetization = ${options.monetization}`
-            : sql``
-        }
+        ${options.monetization ? sql`AND o.monetization = ${options.monetization}` : sql``}
         ${
           minRating > 0
             ? sql`AND EXISTS (
@@ -219,11 +196,7 @@ export const searchSemanticTitles = (
               )`
             : sql``
         }
-        ${
-          services.length > 0
-            ? sql`AND o.provider_id IN ${sql.in(services)}`
-            : sql``
-        }
+        ${services.length > 0 ? sql`AND o.provider_id IN ${sql.in(services)}` : sql``}
     `;
 
     const positions = new Map(set.ids.map((id, index) => [id, index]));
@@ -236,11 +209,11 @@ export const searchSemanticTitles = (
       const offset = position * EMBEDDING_MODEL.dim;
       matches.push({
         id: row.id,
-        score: dotAt(query, data, offset),
+        score: dot(query, 0, data, offset, query.length),
         anchorScore:
           referenceOffset === null
             ? 0
-            : dotBetween(data, referenceOffset, offset),
+            : dot(data, referenceOffset, data, offset, EMBEDDING_MODEL.dim),
       });
     }
 

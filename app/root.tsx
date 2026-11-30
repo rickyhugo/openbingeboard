@@ -68,28 +68,8 @@ export async function loader({ request }: Route.LoaderArgs) {
   };
 }
 
-function Header() {
-  return (
-    <header className="sticky top-0 z-40 flex h-10 shrink-0 items-center border-b border-border/80 bg-card/80 px-3 backdrop-blur-xl md:h-16 md:px-4">
-      <SidebarTrigger />
-      <Link
-        to="/"
-        aria-label="OpenBingeBoard home"
-        title="Home"
-        className="ml-auto flex items-center transition-colors hover:text-muted-foreground"
-      >
-        <BrandMark className="size-4" />
-      </Link>
-    </header>
-  );
-}
-
 export function Layout({ children }: { children: React.ReactNode }) {
-  const data = useLoaderData<typeof loader>();
-  const providers = data?.providers ?? [];
-  const country = data?.country ?? "SE";
-  const theme = data?.theme ?? "light";
-  const user = data?.user ?? null;
+  const { providers, country, theme, user } = useLoaderData<typeof loader>();
   const { pathname } = useLocation();
   const bare = pathname === "/login" || pathname === "/reset-password";
   // Every app route runs as an app shell: fixed height, the content area
@@ -148,7 +128,17 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     : "min-h-dvh flex-1"
                 }`}
               >
-                <Header />
+                <header className="sticky top-0 z-40 flex h-10 shrink-0 items-center border-b border-border/80 bg-card/80 px-3 backdrop-blur-xl md:h-16 md:px-4">
+                  <SidebarTrigger />
+                  <Link
+                    to="/"
+                    aria-label="OpenBingeBoard home"
+                    title="Home"
+                    className="ml-auto flex items-center transition-colors hover:text-muted-foreground"
+                  >
+                    <BrandMark className="size-4" />
+                  </Link>
+                </header>
 
                 <div
                   id="main"

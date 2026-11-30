@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useRevalidator, useRouteLoaderData } from "react-router";
 import {
   CaretDown,
@@ -13,7 +13,7 @@ import {
   PopoverTrigger,
 } from "~/components/ui/popover";
 import { useProfile } from "~/components/profile-provider";
-import { COUNTRIES, parseCountry } from "~/lib/countries";
+import { COUNTRIES } from "~/lib/countries";
 import type { loader as rootLoader } from "~/root";
 
 export function CountrySelect() {
@@ -27,20 +27,11 @@ export function CountrySelect() {
 
   const current = COUNTRIES.find((c) => c.code === value) ?? COUNTRIES[0];
   const needle = query.trim().toLocaleLowerCase();
-  const filtered = useMemo(
-    () =>
-      COUNTRIES.filter(
-        (country) =>
-          country.name.toLocaleLowerCase().includes(needle) ||
-          country.code.toLocaleLowerCase().includes(needle),
-      ),
-    [needle],
+  const filtered = COUNTRIES.filter(
+    (country) =>
+      country.name.toLocaleLowerCase().includes(needle) ||
+      country.code.toLocaleLowerCase().includes(needle),
   );
-
-  function pick(code: string) {
-    setCountry(parseCountry(code));
-    setOpen(false);
-  }
 
   return (
     <Popover
@@ -90,7 +81,10 @@ export function CountrySelect() {
                 role="radio"
                 aria-checked={active}
                 disabled={pending}
-                onClick={() => pick(country.code)}
+                onClick={() => {
+                  setCountry(country.code);
+                  setOpen(false);
+                }}
                 className={cn(
                   "flex w-full items-center gap-2 rounded-none px-2 py-1.5 text-left text-xs transition-colors hover:bg-muted",
                   active && "bg-muted font-medium",

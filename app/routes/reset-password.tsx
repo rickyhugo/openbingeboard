@@ -59,7 +59,7 @@ export default function ResetPassword() {
 
   return (
     <AuthShell>
-      <div className=" border border-border bg-card p-6 shadow-sm sm:p-7">
+      <div className="border border-border bg-card p-6 shadow-sm sm:p-7">
         <span className="grid size-11 place-items-center bg-muted text-foreground">
           <LockKey weight="bold" className="size-5" />
         </span>

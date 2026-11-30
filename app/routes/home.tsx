@@ -5,14 +5,14 @@ import {
   ArrowRight,
   MagnifyingGlass,
 } from "@phosphor-icons/react/dist/ssr";
-import { buttonVariants } from "~/components/ui/button";
-import { FilterBar } from "~/components/filter-bar";
+import { cn } from "cn";
+import { FilterBar, type SearchStatus } from "~/components/filter-bar";
 import { TitleCard } from "~/components/title-card";
+import { buttonVariants } from "~/components/ui/button";
 import { EMBEDDING_MODEL, EMBEDDING_MODEL_KEY } from "~/lib/ai/embedding";
 import { embedQuery } from "~/lib/ai/embedding-client";
 import { parseQueryConstraints } from "~/lib/ai/query";
 import { countryFromRequest } from "~/lib/country.server";
-import type { SearchStatus } from "~/components/filter-bar";
 import { countryName } from "~/lib/countries";
 import {
   clearFilters,
@@ -25,8 +25,12 @@ import {
 import { cached } from "~/server/cache.server";
 import { runQuery } from "~/server/effect.server";
 import { listGenres } from "~/server/extras.server";
-import { listProviders, listTitles } from "~/server/queries.server";
-import type { OfferRow, TitleRow } from "~/server/queries.server";
+import {
+  listProviders,
+  listTitles,
+  type OfferRow,
+  type TitleRow,
+} from "~/server/queries.server";
 import type { Route } from "./+types/home";
 
 interface SemanticResult {
@@ -40,17 +44,18 @@ interface SemanticResult {
   } | null;
 }
 
+const TITLE = "Where to stream movies and series · OpenBingeBoard";
+const GRID =
+  "grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6";
+
 export function meta() {
   const description =
     "Search films and series by keyword, or describe what you feel like watching. Compare streaming, rental, and purchase options with IMDb, Rotten Tomatoes, and Metacritic scores.";
 
   return [
-    { title: "Where to stream movies and series · OpenBingeBoard" },
+    { title: TITLE },
     { name: "description", content: description },
-    {
-      property: "og:title",
-      content: "Where to stream movies and series · OpenBingeBoard",
-    },
+    { property: "og:title", content: TITLE },
     { property: "og:description", content: description },
     { property: "og:site_name", content: "OpenBingeBoard" },
     { property: "og:type", content: "website" },
@@ -74,31 +79,15 @@ export async function loader({ request }: Route.LoaderArgs) {
   return { filters, country, providers, genres, result };
 }
 
-function queryNeedsMeaning(
-  q: string,
-  constraints: ReturnType<typeof parseQueryConstraints>,
-  keywordCount: number,
-): boolean {
-  return (
-    constraints.text.length >= 3 &&
-    (constraints.reference !== null ||
-      constraints.minRating > 0 ||
-      constraints.decade !== undefined ||
-      keywordCount <= 3 ||
-      q.split(/\s+/).filter(Boolean).length >= 5)
-  );
-}
-
-function pageHref(filters: Filters, page: number): string {
-  const params = toSearchParams(filters, { page });
-  const query = params.toString();
-  return query ? `/?${query}` : "/";
+function pageHref(filters: Filters, page: number) {
+  const query = toSearchParams(filters, { page }).toString();
+  return query ? "/?" + query : "/";
 }
 
 export default function Home({ loaderData }: Route.ComponentProps) {
   const { filters, country, providers, genres, result } = loaderData;
-  const active =
-    hasActiveFilters(filters) || filters.q !== "" || filters.kind !== "all";
+  const hasFilters = hasActiveFilters(filters);
+  const active = hasFilters || filters.q !== "" || filters.kind !== "all";
   const cleared = toSearchParams(clearFilters(filters)).toString();
   const clearFiltersHref = cleared ? "/?" + cleared : "/";
   const location = useLocation();
@@ -111,12 +100,12 @@ export default function Home({ loaderData }: Route.ComponentProps) {
     const el = scrollerRef.current;
     if (!el) return;
     const saved = sessionStorage.getItem(scrollKey);
-    // Saved offset means a return visit (e.g. back from a title); otherwise
-    // this is a fresh navigation (pagination, filters, search) — start at top.
+    // A saved offset means a return visit; otherwise this is a fresh
+    // navigation (pagination, filters, search), so start at the top.
     const target = saved ? Number(saved) : 0;
     el.scrollTop = target;
-    // The grid may still settle (fonts, layout) after mount; re-apply until
-    // the offset sticks so an intermediate clamp never wins.
+    // Re-apply until the offset sticks so an intermediate layout clamp never
+    // wins over the saved position.
     let tries = 0;
     const tick = () => {
       if (Math.abs(el.scrollTop - target) > 1 && tries++ < 10) {
@@ -140,9 +129,14 @@ export default function Home({ loaderData }: Route.ComponentProps) {
     : constraintYear;
 
   // A query reads like a description when it names a title, carries
-  // constraints, or is long enough. Few keyword results also trigger
-  // meaning-based re-ranking.
-  const needsMeaning = queryNeedsMeaning(q, constraints, result.titles.length);
+  // constraints, is long enough, or has few keyword matches.
+  const needsMeaning =
+    constraints.text.length >= 3 &&
+    (constraints.reference !== null ||
+      constraints.minRating > 0 ||
+      constraints.decade !== undefined ||
+      result.titles.length <= 3 ||
+      q.split(/\s+/).filter(Boolean).length >= 5);
 
   const [search, setSearch] = useState<{
     q: string;
@@ -156,24 +150,21 @@ export default function Home({ loaderData }: Route.ComponentProps) {
   const enhanced = search.q === q ? search.enhanced : null;
   const searching = needsMeaning && !enhanced && !search.failed;
 
-  const status: SearchStatus | undefined = searching
-    ? { kind: "refining" }
-    : enhanced && (enhanced.titles.length > 0 || enhanced.reference)
-      ? {
-          kind: "done",
-          count: enhanced.titles.length,
-          anchor: enhanced.reference
-            ? {
-                id: enhanced.reference.id,
-                name: enhanced.reference.name,
-              }
-            : undefined,
-        }
-      : undefined;
+  let status: SearchStatus | undefined;
+  if (searching) {
+    status = { kind: "refining" };
+  } else if (enhanced && (enhanced.titles.length > 0 || enhanced.reference)) {
+    status = {
+      kind: "done",
+      count: enhanced.titles.length,
+      anchor: enhanced.reference
+        ? { id: enhanced.reference.id, name: enhanced.reference.name }
+        : undefined,
+    };
+  }
 
-  // Keyword results come from the full-text index on the server. When the
-  // query reads like a description, the browser re-ranks it by meaning once
-  // the local model is ready.
+  // Keyword results come from the full-text index. When the query reads like a
+  // description, the browser re-ranks it by meaning once the model is ready.
   useEffect(() => {
     if (!searching) return;
 
@@ -221,6 +212,13 @@ export default function Home({ loaderData }: Route.ComponentProps) {
 
   const titles = enhanced ? enhanced.titles : result.titles;
   const offers = enhanced ? enhanced.offers : result.offers;
+  const atStart = filters.page <= 1;
+  const atEnd = filters.page >= result.pageCount;
+  const prevHref = pageHref(filters, Math.max(1, filters.page - 1));
+  const nextHref = pageHref(
+    filters,
+    Math.min(result.pageCount, filters.page + 1),
+  );
 
   return (
     <main className="flex min-h-0 flex-1 flex-col">
@@ -249,10 +247,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         <section className="mx-auto max-w-7xl px-4 py-6">
           {titles.length === 0 ? (
             searching ? (
-              <div
-                aria-hidden
-                className="mt-5 grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6"
-              >
+              <div aria-hidden className={cn("mt-5", GRID)}>
                 {Array.from({ length: 12 }, (_, i) => (
                   <div key={i} className="flex flex-col gap-2">
                     <div className="aspect-[2/3] w-full animate-pulse bg-muted" />
@@ -279,15 +274,15 @@ export default function Home({ loaderData }: Route.ComponentProps) {
                   </p>
                 </div>
                 <Link
-                  to={hasActiveFilters(filters) ? clearFiltersHref : "/"}
+                  to={hasFilters ? clearFiltersHref : "/"}
                   className={buttonVariants({ variant: "outline", size: "sm" })}
                 >
-                  {hasActiveFilters(filters) ? "Clear filters" : "Start over"}
+                  {hasFilters ? "Clear filters" : "Start over"}
                 </Link>
               </div>
             )
           ) : (
-            <div className="mt-5 grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+            <div className={cn("mt-5", GRID)}>
               {titles.map((title) => (
                 <TitleCard
                   key={title.id}
@@ -303,11 +298,12 @@ export default function Home({ loaderData }: Route.ComponentProps) {
       {result.pageCount > 1 && !enhanced && (
         <nav className="flex shrink-0 items-center justify-between gap-3 border-t border-border/70 px-4 py-3">
           <Link
-            to={pageHref(filters, Math.max(1, filters.page - 1))}
-            aria-disabled={filters.page <= 1}
-            className={`${buttonVariants({ variant: "outline", size: "sm" })} ${
-              filters.page <= 1 ? "pointer-events-none opacity-40" : ""
-            }`}
+            to={prevHref}
+            aria-disabled={atStart}
+            className={cn(
+              buttonVariants({ variant: "outline", size: "sm" }),
+              atStart && "pointer-events-none opacity-40",
+            )}
           >
             <ArrowLeft weight="bold" />
             Previous
@@ -316,13 +312,12 @@ export default function Home({ loaderData }: Route.ComponentProps) {
             Page {filters.page} of {result.pageCount}
           </span>
           <Link
-            to={pageHref(filters, Math.min(result.pageCount, filters.page + 1))}
-            aria-disabled={filters.page >= result.pageCount}
-            className={`${buttonVariants({ variant: "default", size: "sm" })} ${
-              filters.page >= result.pageCount
-                ? "pointer-events-none opacity-40"
-                : ""
-            }`}
+            to={nextHref}
+            aria-disabled={atEnd}
+            className={cn(
+              buttonVariants({ variant: "default", size: "sm" }),
+              atEnd && "pointer-events-none opacity-40",
+            )}
           >
             Next
             <ArrowRight weight="bold" />
@@ -344,7 +339,10 @@ export function ErrorBoundary() {
       </p>
       <Link
         to="/"
-        className={`${buttonVariants({ variant: "default", size: "sm" })} mt-4`}
+        className={cn(
+          buttonVariants({ variant: "default", size: "sm" }),
+          "mt-4",
+        )}
       >
         Back to the catalogue
       </Link>

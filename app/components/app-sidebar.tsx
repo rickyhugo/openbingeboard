@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import {
   BookmarkSimple,
@@ -31,6 +32,33 @@ import {
 import { useProfile } from "~/components/profile-provider";
 import type { ProviderRow } from "~/server/queries.server";
 
+function NavItem({
+  to,
+  active,
+  icon,
+  label,
+  badge,
+}: {
+  to: string;
+  active: boolean;
+  icon: ReactNode;
+  label: ReactNode;
+  badge?: number;
+}) {
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        isActive={active}
+        render={<Link to={to} aria-current={active ? "page" : undefined} />}
+      >
+        {icon}
+        {label}
+        {badge !== undefined && <SidebarMenuBadge>{badge}</SidebarMenuBadge>}
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  );
+}
+
 export function AppSidebar({
   theme,
 }: {
@@ -38,13 +66,10 @@ export function AppSidebar({
   theme: Theme;
 }) {
   const { state, user, reset } = useProfile();
-  const location = useLocation();
-  const pathname = location.pathname;
+  const { pathname, search } = useLocation();
 
   const authNext = encodeURIComponent(
-    pathname === "/" || pathname === "/login"
-      ? "/profile"
-      : location.pathname + location.search,
+    pathname === "/" || pathname === "/login" ? "/profile" : pathname + search,
   );
   const initial = user
     ? (user.name || user.email || "?").slice(0, 1).toUpperCase()
@@ -77,20 +102,12 @@ export function AppSidebar({
           <SidebarGroupLabel>Browse</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu className="gap-0.5">
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  isActive={isCatalogueActive}
-                  render={
-                    <Link
-                      to="/"
-                      aria-current={isCatalogueActive ? "page" : undefined}
-                    />
-                  }
-                >
-                  <SquaresFour weight="bold" />
-                  Catalogue
-                </SidebarMenuButton>
-              </SidebarMenuItem>
+              <NavItem
+                to="/"
+                active={isCatalogueActive}
+                icon={<SquaresFour weight="bold" />}
+                label="Catalogue"
+              />
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
@@ -99,36 +116,20 @@ export function AppSidebar({
           <SidebarGroupLabel>Your library</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu className="gap-0.5">
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  isActive={isWatchedActive}
-                  render={
-                    <Link
-                      to="/library/watched"
-                      aria-current={isWatchedActive ? "page" : undefined}
-                    />
-                  }
-                >
-                  <CheckCircle weight="bold" />
-                  Watched
-                  <SidebarMenuBadge>{state.watched.length}</SidebarMenuBadge>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  isActive={isWantActive}
-                  render={
-                    <Link
-                      to="/library/want"
-                      aria-current={isWantActive ? "page" : undefined}
-                    />
-                  }
-                >
-                  <BookmarkSimple weight="bold" />
-                  Want to watch
-                  <SidebarMenuBadge>{state.want.length}</SidebarMenuBadge>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
+              <NavItem
+                to="/library/watched"
+                active={isWatchedActive}
+                icon={<CheckCircle weight="bold" />}
+                label="Watched"
+                badge={state.watched.length}
+              />
+              <NavItem
+                to="/library/want"
+                active={isWantActive}
+                icon={<BookmarkSimple weight="bold" />}
+                label="Want to watch"
+                badge={state.want.length}
+              />
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
@@ -137,20 +138,12 @@ export function AppSidebar({
           <SidebarGroupLabel>Services</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu className="gap-0.5">
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  isActive={isServicesActive}
-                  render={
-                    <Link
-                      to="/services"
-                      aria-current={isServicesActive ? "page" : undefined}
-                    />
-                  }
-                >
-                  <Gear weight="bold" />
-                  Manage services
-                </SidebarMenuButton>
-              </SidebarMenuItem>
+              <NavItem
+                to="/services"
+                active={isServicesActive}
+                icon={<Gear weight="bold" />}
+                label="Manage services"
+              />
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
@@ -161,22 +154,20 @@ export function AppSidebar({
             {state.saved.length > 0 ? (
               <SidebarMenu className="gap-0.5">
                 {state.saved.slice(0, 4).map((filter) => (
-                  <SidebarMenuItem key={filter.id}>
-                    <SidebarMenuButton
-                      render={<Link to={"/" + filter.query} />}
-                    >
-                      <BookmarkSimple weight="bold" />
-                      <span className="truncate">{filter.name}</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
+                  <NavItem
+                    key={filter.id}
+                    to={"/" + filter.query}
+                    active={false}
+                    icon={<BookmarkSimple weight="bold" />}
+                    label={<span className="truncate">{filter.name}</span>}
+                  />
                 ))}
-                <SidebarMenuItem>
-                  <SidebarMenuButton
-                    render={<Link to="/profile/preferences#saved" />}
-                  >
-                    Manage views
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
+                <NavItem
+                  to="/profile/preferences#saved"
+                  active={false}
+                  icon={null}
+                  label="Manage views"
+                />
               </SidebarMenu>
             ) : (
               <p className="px-2 py-1.5 text-[11px] leading-5 text-muted-foreground">

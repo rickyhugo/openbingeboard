@@ -146,7 +146,7 @@ export function AccountPanel() {
       <h2 className="text-sm font-semibold">Account</h2>
 
       <div className="mt-3 grid gap-3 lg:grid-cols-2">
-        <div className=" border border-border bg-card p-5">
+        <div className="border border-border bg-card p-5">
           <div className="flex items-center gap-3">
             <span className="grid size-10 place-items-center bg-muted text-base font-semibold text-foreground">
               {initial}
@@ -208,7 +208,7 @@ export function AccountPanel() {
           ) : null}
         </div>
 
-        <div className=" border border-border bg-card p-5">
+        <div className="border border-border bg-card p-5">
           <h3 className="text-sm font-semibold">Password</h3>
           <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
             Changing your password signs out other sessions.

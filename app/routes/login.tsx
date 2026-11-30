@@ -17,6 +17,24 @@ import type { Route } from "./+types/login";
 
 type Mode = "signin" | "signup" | "forgot";
 
+const MODE_TITLE: Record<Mode, string> = {
+  signin: "Welcome back",
+  signup: "Create an account",
+  forgot: "Reset your password",
+};
+
+const SUBMIT_LABEL: Record<Mode, string> = {
+  signin: "Log in",
+  signup: "Create account",
+  forgot: "Send reset link",
+};
+
+const SWITCH_LABEL: Record<Mode, string> = {
+  signin: "Create an account",
+  signup: "I already have an account",
+  forgot: "Back to sign in",
+};
+
 export async function loader({ request }: Route.LoaderArgs) {
   const session = await auth.api.getSession({ headers: request.headers });
   if (!session?.user) return null;
@@ -59,11 +77,7 @@ export default function Login() {
 
   const rawMode = params.get("mode");
   const mode: Mode =
-    rawMode === "signup"
-      ? "signup"
-      : rawMode === "forgot"
-        ? "forgot"
-        : "signin";
+    rawMode === "signup" || rawMode === "forgot" ? rawMode : "signin";
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -75,6 +89,10 @@ export default function Login() {
   const [verificationEmail, setVerificationEmail] = useState("");
   const [pending, setPending] = useState(false);
   const [cooldown, setCooldown] = useState(0);
+
+  const guestNext = next === "/profile" ? "/" : next;
+  const resendLabel = (idle: string) =>
+    cooldown > 0 ? `Resend in ${cooldown}s` : pending ? "Sending..." : idle;
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -204,7 +222,7 @@ export default function Login() {
   if (user) {
     return (
       <AuthShell>
-        <div className=" border border-border bg-card p-6 shadow-sm sm:p-7">
+        <div className="border border-border bg-card p-6 shadow-sm sm:p-7">
           <span className="grid size-11 place-items-center bg-muted text-foreground">
             <CheckCircle weight="bold" className="size-5" />
           </span>
@@ -226,7 +244,7 @@ export default function Login() {
   if (verificationEmail) {
     return (
       <AuthShell>
-        <div className=" border border-border bg-card p-6 shadow-sm sm:p-7">
+        <div className="border border-border bg-card p-6 shadow-sm sm:p-7">
           <span className="grid size-11 place-items-center bg-muted text-foreground">
             <EnvelopeSimple weight="bold" className="size-5" />
           </span>
@@ -261,11 +279,7 @@ export default function Login() {
               onClick={resendVerification}
               disabled={pending || cooldown > 0}
             >
-              {cooldown > 0
-                ? `Resend in ${cooldown}s`
-                : pending
-                  ? "Sending..."
-                  : "Resend email"}
+              {resendLabel("Resend email")}
             </Button>
             <Button
               type="button"
@@ -280,7 +294,7 @@ export default function Login() {
             </Button>
           </div>
           <Link
-            to={next === "/profile" ? "/" : next}
+            to={guestNext}
             className="mt-5 inline-block text-[11px] text-muted-foreground underline underline-offset-4 hover:text-foreground"
           >
             Continue as guest
@@ -290,17 +304,12 @@ export default function Login() {
     );
   }
 
-  const title =
-    mode === "signin"
-      ? "Welcome back"
-      : mode === "signup"
-        ? "Create an account"
-        : "Reset your password";
-
   return (
     <AuthShell>
-      <div className=" border border-border bg-card p-6 shadow-sm sm:p-7">
-        <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+      <div className="border border-border bg-card p-6 shadow-sm sm:p-7">
+        <h1 className="text-xl font-semibold tracking-tight">
+          {MODE_TITLE[mode]}
+        </h1>
 
         <form onSubmit={submit} className="mt-6 space-y-3">
           {mode === "signup" ? (
@@ -408,22 +417,12 @@ export default function Login() {
                 onClick={resendVerification}
                 disabled={pending || cooldown > 0}
               >
-                {cooldown > 0
-                  ? `Resend in ${cooldown}s`
-                  : pending
-                    ? "Sending..."
-                    : "Resend verification"}
+                {resendLabel("Resend verification")}
               </Button>
             ) : null}
 
             <Button type="submit" className="w-full" disabled={pending}>
-              {pending
-                ? "Working..."
-                : mode === "signin"
-                  ? "Log in"
-                  : mode === "signup"
-                    ? "Create account"
-                    : "Send reset link"}
+              {pending ? "Working..." : SUBMIT_LABEL[mode]}
             </Button>
           </div>
         </form>
@@ -432,24 +431,12 @@ export default function Login() {
           <button
             type="button"
             className="underline-offset-4 hover:text-foreground hover:underline"
-            onClick={() =>
-              changeMode(
-                mode === "signin"
-                  ? "signup"
-                  : mode === "signup"
-                    ? "signin"
-                    : "signin",
-              )
-            }
+            onClick={() => changeMode(mode === "signin" ? "signup" : "signin")}
           >
-            {mode === "signin"
-              ? "Create an account"
-              : mode === "forgot"
-                ? "Back to sign in"
-                : "I already have an account"}
+            {SWITCH_LABEL[mode]}
           </button>
           <Link
-            to={next === "/profile" ? "/" : next}
+            to={guestNext}
             className="underline-offset-4 hover:text-foreground hover:underline"
           >
             Browse as guest

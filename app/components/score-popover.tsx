@@ -19,11 +19,6 @@ const LABELS: Record<RatingRow["source"], string> = {
   tmdb: "TMDB",
 };
 
-function votes(value: number | null) {
-  if (value === null) return "No vote count";
-  return new Intl.NumberFormat("en-US").format(value) + " votes";
-}
-
 export function ScorePopover({
   rating,
   stats,
@@ -50,7 +45,7 @@ export function ScorePopover({
     <Popover>
       <PopoverTrigger
         className="rounded-none align-middle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-        aria-label={"Show " + LABELS[rating.source] + " score details"}
+        aria-label={`Show ${LABELS[rating.source]} score details`}
       >
         <RatingBadge
           source={rating.source}
@@ -66,7 +61,11 @@ export function ScorePopover({
               {formatScore(rating.score, rating.scale, rating.source)}
             </span>
           </PopoverTitle>
-          <PopoverDescription>{votes(rating.votes)}</PopoverDescription>
+          <PopoverDescription>
+            {rating.votes === null
+              ? "No vote count"
+              : `${new Intl.NumberFormat("en-US").format(rating.votes)} votes`}
+          </PopoverDescription>
         </PopoverHeader>
 
         {imdb && stats ? (
@@ -80,7 +79,7 @@ export function ScorePopover({
           <div className="h-1.5 w-full bg-muted">
             <div
               className="h-full bg-foreground"
-              style={{ width: percent + "%" }}
+              style={{ width: `${percent}%` }}
             />
           </div>
           <p className="text-[10px] text-muted-foreground">
@@ -97,14 +96,13 @@ export function ScorePopover({
               {buckets.map((count, bucket) => (
                 <div
                   key={bucket}
-                  className={
-                    "flex-1 " +
-                    (bucket === currentBucket
+                  className={`flex-1 ${
+                    bucket === currentBucket
                       ? "bg-foreground"
-                      : "bg-muted-foreground/30")
-                  }
-                  style={{ height: Math.max(2, (count / max) * 100) + "%" }}
-                  title={bucket + ": " + count + " titles"}
+                      : "bg-muted-foreground/30"
+                  }`}
+                  style={{ height: `${Math.max(2, (count / max) * 100)}%` }}
+                  title={`${bucket}: ${count} titles`}
                 />
               ))}
             </div>

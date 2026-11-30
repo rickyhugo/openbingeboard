@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { SqlClient } from "effect/sql";
+import { SqlClient, Statement } from "effect/sql";
 import { PAGE_SIZE, type Filters } from "~/lib/filters";
 
 export interface OfferRow {
@@ -87,6 +87,27 @@ const ftsQuery = (input: string) =>
     .map((token) => `"${token.replace(/"/g, "")}"*`)
     .join(" ");
 
+const titleFields = Statement.literal(`
+  t.id, t.kind, t.name, t.year, t.poster_path AS "posterPath",
+  t.popularity, t.tmdb_vote AS "tmdbVote", imdb.score AS "imdbScore", rt.score AS "rtScore"
+`);
+
+const titleRatingJoins = Statement.literal(`
+  LEFT JOIN rating imdb ON imdb.title_id = t.id AND imdb.source = 'imdb'
+  LEFT JOIN rating rt ON rt.title_id = t.id AND rt.source = 'rt'
+`);
+
+const offerFields = Statement.literal(`
+  o.title_id AS "titleId", o.provider_id AS "providerId",
+  p.name AS "providerName", o.monetization, o.link
+`);
+
+const offerOrder = Statement.literal(`
+  ORDER BY CASE o.monetization
+    WHEN 'flatrate' THEN 0 WHEN 'free' THEN 1 WHEN 'ads' THEN 2
+    WHEN 'rent' THEN 3 ELSE 4 END, p.display_priority
+`);
+
 export interface ReferenceTitle {
   id: string;
   name: string;
@@ -145,13 +166,16 @@ export const listTitles = (region: string, filters: Filters) =>
     if (filters.q) {
       // A query token that names a genre filters by that genre instead of
       // flooding the text index with it ("action", "comedy", ...).
-      const tokens = filters.q.trim().split(/\s+/).filter(Boolean);
-      const lowered = tokens.map((token) => token.toLowerCase());
+      const tokens = filters.q
+        .trim()
+        .toLowerCase()
+        .split(/\s+/)
+        .filter(Boolean);
       const genres = yield* sql<{ id: number; name: string }>`
         SELECT id, name FROM genre
       `;
       const matched = genres.filter((genre) =>
-        lowered.includes(genre.name.toLowerCase()),
+        tokens.includes(genre.name.toLowerCase()),
       );
 
       if (matched.length > 0) {
@@ -167,7 +191,7 @@ export const listTitles = (region: string, filters: Filters) =>
         ...matched.map((genre) => genre.name.toLowerCase()),
         ...STOP_WORDS,
       ]);
-      const searchTokens = lowered.filter((token) => !noise.has(token));
+      const searchTokens = tokens.filter((token) => !noise.has(token));
 
       if (searchTokens.length > 0) {
         conditions.push(
@@ -224,32 +248,17 @@ export const listTitles = (region: string, filters: Filters) =>
 
     const where = sql.and(conditions);
     const offset = (filters.page - 1) * PAGE_SIZE;
-
-    const orderBy =
-      filters.sort === "year"
-        ? sql`t.year DESC, t.popularity DESC`
-        : filters.sort === "popularity"
-          ? sql`t.popularity DESC`
-          : filters.sort === "title"
-            ? sql`t.name COLLATE NOCASE ASC`
-            : sql`COALESCE(imdb.score, 0) DESC, t.popularity DESC`;
+    const orderBy = {
+      rating: sql`COALESCE(imdb.score, 0) DESC, t.popularity DESC`,
+      year: sql`t.year DESC, t.popularity DESC`,
+      popularity: sql`t.popularity DESC`,
+      title: sql`t.name COLLATE NOCASE ASC`,
+    }[filters.sort];
 
     const titles = yield* sql<TitleRow>`
-      SELECT
-        t.id,
-        t.kind,
-        t.name,
-        t.year,
-        t.poster_path AS "posterPath",
-        t.popularity,
-        t.tmdb_vote AS "tmdbVote",
-        imdb.score AS "imdbScore",
-        rt.score AS "rtScore"
+      SELECT ${titleFields}
       FROM title t
-      LEFT JOIN rating imdb
-        ON imdb.title_id = t.id AND imdb.source = 'imdb'
-      LEFT JOIN rating rt
-        ON rt.title_id = t.id AND rt.source = 'rt'
+      ${titleRatingJoins}
       WHERE ${where}
       ORDER BY ${orderBy}
       LIMIT ${PAGE_SIZE}
@@ -267,30 +276,15 @@ export const listTitles = (region: string, filters: Filters) =>
 
     if (titles.length > 0) {
       const rows = yield* sql<OfferRow>`
-        SELECT
-          o.title_id AS "titleId",
-          o.provider_id AS "providerId",
-          p.name AS "providerName",
-          o.monetization,
-          o.link
+        SELECT ${offerFields}
         FROM offer o
         JOIN provider p ON p.id = o.provider_id
         WHERE o.region = ${region}
           AND o.title_id IN ${sql.in(titles.map((title) => title.id))}
-        ORDER BY
-          CASE o.monetization
-            WHEN 'flatrate' THEN 0
-            WHEN 'free' THEN 1
-            WHEN 'ads' THEN 2
-            WHEN 'rent' THEN 3
-            ELSE 4
-          END,
-          p.display_priority
+        ${offerOrder}
       `;
 
-      for (const row of rows) {
-        (offers[row.titleId] ??= []).push(row);
-      }
+      for (const row of rows) (offers[row.titleId] ??= []).push(row);
     }
 
     return {
@@ -322,25 +316,11 @@ export const getTitle = (region: string, id: string) =>
     const sql = yield* SqlClient.SqlClient;
 
     const rows = yield* sql<Omit<TitleDetail, "genres" | "ratings" | "offers">>`
-      SELECT
-        t.id,
-        t.kind,
-        t.name,
-        t.year,
-        t.poster_path AS "posterPath",
-        t.popularity,
-        t.tmdb_vote AS "tmdbVote",
-        imdb.score AS "imdbScore",
-        rt.score AS "rtScore",
-        t.imdb_id AS "imdbId",
-        t.original_name AS "originalName",
-        t.overview,
-        t.runtime
+      SELECT ${titleFields},
+        t.imdb_id AS "imdbId", t.original_name AS "originalName",
+        t.overview, t.runtime
       FROM title t
-      LEFT JOIN rating imdb
-        ON imdb.title_id = t.id AND imdb.source = 'imdb'
-      LEFT JOIN rating rt
-        ON rt.title_id = t.id AND rt.source = 'rt'
+      ${titleRatingJoins}
       WHERE t.id = ${id}
       LIMIT 1
     `;
@@ -370,25 +350,12 @@ export const getTitle = (region: string, id: string) =>
     `;
 
     const offers = yield* sql<OfferRow>`
-      SELECT
-        o.title_id AS "titleId",
-        o.provider_id AS "providerId",
-        p.name AS "providerName",
-        o.monetization,
-        o.link
+      SELECT ${offerFields}
       FROM offer o
       JOIN provider p ON p.id = o.provider_id
       WHERE o.region = ${region}
         AND o.title_id = ${id}
-      ORDER BY
-        CASE o.monetization
-          WHEN 'flatrate' THEN 0
-          WHEN 'free' THEN 1
-          WHEN 'ads' THEN 2
-          WHEN 'rent' THEN 3
-          ELSE 4
-        END,
-        p.display_priority
+      ${offerOrder}
     `;
 
     return {

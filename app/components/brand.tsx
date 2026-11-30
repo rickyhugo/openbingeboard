@@ -1,11 +1,8 @@
 import { Link } from "react-router";
 import { cn } from "cn";
 
-/**
- * Brand mark: a binge queue — two stacked cards with a play triangle cut out
- * of the front card. Single path, currentColor, sharp corners, whole-unit
- * geometry on a 24 viewBox so it stays crisp from 16px favicon to sidebar.
- */
+// Stacked cards with a play cutout; whole-unit geometry on a 24 viewBox keeps
+// it crisp from favicon to sidebar.
 export function BrandMark({ className }: { className?: string }) {
   return (
     <svg

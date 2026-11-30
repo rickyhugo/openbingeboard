@@ -16,22 +16,28 @@ export function meta() {
   return [{ title: "My profile · OpenBingeBoard" }];
 }
 
-const settings = [
-  { to: "/profile/account", label: "Account", icon: UserCircle },
-  { to: "/profile/appearance", label: "Appearance", icon: Palette },
-  { to: "/profile/preferences", label: "Preferences", icon: Gear },
-];
-
-const library = [
-  { to: "/library/watched", label: "Watched", icon: Check },
-  { to: "/library/want", label: "Want to watch", icon: BookmarkSimple },
-  { to: "/services", label: "Your services", icon: PlayCircle },
+const sections = [
+  {
+    title: "Settings",
+    items: [
+      { to: "/profile/account", label: "Account", icon: UserCircle },
+      { to: "/profile/appearance", label: "Appearance", icon: Palette },
+      { to: "/profile/preferences", label: "Preferences", icon: Gear },
+    ],
+  },
+  {
+    title: "Library",
+    items: [
+      { to: "/library/watched", label: "Watched", icon: Check },
+      { to: "/library/want", label: "Want to watch", icon: BookmarkSimple },
+      { to: "/services", label: "Your services", icon: PlayCircle },
+    ],
+  },
 ];
 
 export default function ProfileIndex() {
   const profile = useProfile();
   const location = useLocation();
-  // Send the user back to the page they came from after sign-in.
   const signInTo =
     "/login?mode=signin&next=" + encodeURIComponent(location.pathname);
 
@@ -53,47 +59,28 @@ export default function ProfileIndex() {
         </div>
       ) : null}
 
-      <section>
-        <h2 className="text-sm font-semibold">Settings</h2>
-        <ul className="mt-3 divide-y divide-border/60 border border-border bg-card">
-          {settings.map((item) => (
-            <li key={item.to}>
-              <Link
-                to={item.to}
-                className="flex items-center gap-2 px-4 py-2.5 text-xs transition-colors hover:bg-muted/50"
-              >
-                <item.icon
-                  weight="bold"
-                  className="size-3.5 text-muted-foreground"
-                />
-                <span className="flex-1">{item.label}</span>
-                <ArrowRight weight="bold" className="size-3 opacity-40" />
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section>
-        <h2 className="text-sm font-semibold">Library</h2>
-        <ul className="mt-3 divide-y divide-border/60 border border-border bg-card">
-          {library.map((item) => (
-            <li key={item.to}>
-              <Link
-                to={item.to}
-                className="flex items-center gap-2 px-4 py-2.5 text-xs transition-colors hover:bg-muted/50"
-              >
-                <item.icon
-                  weight="bold"
-                  className="size-3.5 text-muted-foreground"
-                />
-                <span className="flex-1">{item.label}</span>
-                <ArrowRight weight="bold" className="size-3 opacity-40" />
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
+      {sections.map((section) => (
+        <section key={section.title}>
+          <h2 className="text-sm font-semibold">{section.title}</h2>
+          <ul className="mt-3 divide-y divide-border/60 border border-border bg-card">
+            {section.items.map((item) => (
+              <li key={item.to}>
+                <Link
+                  to={item.to}
+                  className="flex items-center gap-2 px-4 py-2.5 text-xs transition-colors hover:bg-muted/50"
+                >
+                  <item.icon
+                    weight="bold"
+                    className="size-3.5 text-muted-foreground"
+                  />
+                  <span className="flex-1">{item.label}</span>
+                  <ArrowRight weight="bold" className="size-3 opacity-40" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
     </div>
   );
 }

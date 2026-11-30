@@ -21,6 +21,8 @@ export function ProviderChip({
   tone?: "default" | "overlay";
   className?: string;
 }) {
+  const label = MONETIZATION_LABEL[monetization] ?? monetization;
+
   return (
     <span
       className={cn(
@@ -31,14 +33,14 @@ export function ProviderChip({
         compact && "max-w-[9rem]",
         className,
       )}
-      title={`${name} · ${MONETIZATION_LABEL[monetization] ?? monetization}`}
+      title={`${name} · ${label}`}
     >
       <span className="min-w-0 truncate">{name}</span>
       {!compact && (
         <>
           <span className="shrink-0 opacity-50">/</span>
           <span className="shrink-0 uppercase tracking-wide opacity-80">
-            {MONETIZATION_LABEL[monetization] ?? monetization}
+            {label}
           </span>
         </>
       )}

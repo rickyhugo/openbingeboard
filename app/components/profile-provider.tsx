@@ -146,41 +146,28 @@ export function ProfileProvider({
   }, []);
 
   const toggleWatched = useCallback((id: string) => {
-    setState((current) => {
-      const watched = current.watched.includes(id);
-      return {
-        ...current,
-        watched: watched
-          ? current.watched.filter((item) => item !== id)
-          : [...current.watched, id],
-        want: watched
-          ? current.want
-          : current.want.filter((item) => item !== id),
-      };
-    });
+    setState((current) => ({
+      ...current,
+      watched: toggleValue(current.watched, id),
+      want: current.watched.includes(id)
+        ? current.want
+        : current.want.filter((item) => item !== id),
+    }));
   }, []);
 
   const toggleWant = useCallback((id: string) => {
-    setState((current) => {
-      const want = current.want.includes(id);
-      return {
-        ...current,
-        want: want
-          ? current.want.filter((item) => item !== id)
-          : [...current.want, id],
-        watched: want
-          ? current.watched
-          : current.watched.filter((item) => item !== id),
-      };
-    });
+    setState((current) => ({
+      ...current,
+      want: toggleValue(current.want, id),
+      watched: current.want.includes(id)
+        ? current.watched
+        : current.watched.filter((item) => item !== id),
+    }));
   }, []);
 
   const saveFilter = useCallback((name: string, query: string) => {
     setState((current) => {
-      const id =
-        typeof crypto !== "undefined" && "randomUUID" in crypto
-          ? crypto.randomUUID()
-          : String(Date.now());
+      const id = crypto.randomUUID();
       return {
         ...current,
         saved: [

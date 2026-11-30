@@ -33,8 +33,6 @@ export function meta({ loaderData }: Route.MetaArgs) {
   ];
 }
 
-// Chip label for the referrer list, derived from its URL. One pure
-// function so every rule stays in one place.
 function backLabel(from: string): string {
   const url = new URL(from, "http://localhost");
   if (url.pathname === "/library/watched") return "Back to Watched";
@@ -71,8 +69,7 @@ export default function Title({ loaderData }: Route.ComponentProps) {
   const { title, stats, country } = loaderData;
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from;
-  // Only list routes earn the chip; direct and title-to-title arrivals
-  // get nothing. List = any in-app path that is not a title page.
+  // Only list routes earn the chip; title-to-title arrivals get nothing.
   const fromList =
     typeof from === "string" &&
     from.startsWith("/") &&
@@ -99,7 +96,7 @@ export default function Title({ loaderData }: Route.ComponentProps) {
   const poster = posterUrl(title.posterPath, "w500");
   const runtime = formatRuntime(title.runtime);
   const imdb = imdbUrl(title.imdbId);
-  const meta = [
+  const facts = [
     title.year,
     runtime ? (title.kind === "series" ? `${runtime}/ep` : runtime) : null,
   ].filter(Boolean);
@@ -108,8 +105,7 @@ export default function Title({ loaderData }: Route.ComponentProps) {
     <main className="flex min-h-0 flex-1 flex-col">
       {fromList ? (
         <div className="mx-auto w-full max-w-7xl shrink-0 px-4 pt-4">
-          {/* Referrer chip lives outside the breadcrumb nav on purpose:
-              it is a history shortcut, not part of the hierarchy. */}
+          {/* A history shortcut, so it sits outside the breadcrumb nav. */}
           <Link
             to={fromList}
             className={buttonVariants({ variant: "outline", size: "sm" })}
@@ -159,7 +155,7 @@ export default function Title({ loaderData }: Route.ComponentProps) {
                   >
                     {title.kind === "series" ? "Series" : "Film"}
                   </Badge>
-                  {meta.map((value, index) => (
+                  {facts.map((value, index) => (
                     <span key={value} className="flex items-center gap-2.5">
                       {index > 0 ? <span className="opacity-40">·</span> : null}
                       {value}

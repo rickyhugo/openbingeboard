@@ -23,91 +23,87 @@ export function TitleOffers({ offers }: { offers: readonly OfferRow[] }) {
   );
 
   return (
-    <div>
-      <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {OFFER_GROUPS.map((group) => {
-          const groupOffers = ordered.filter(
-            (offer) => offer.monetization === group.key,
-          );
-          if (groupOffers.length === 0) return null;
+    <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {OFFER_GROUPS.map((group) => {
+        const groupOffers = ordered.filter(
+          (offer) => offer.monetization === group.key,
+        );
+        if (groupOffers.length === 0) return null;
 
-          return (
-            <div key={group.key} className="border">
-              <div className="border-b bg-muted/50 px-3 py-2 text-xs font-medium text-muted-foreground">
-                {group.label}
-              </div>
-              <ul>
-                {groupOffers.map((offer) => {
-                  const inServices = selected.has(offer.providerId);
-                  const dim = hasSelected && !inServices;
+        return (
+          <div key={group.key} className="border">
+            <div className="border-b bg-muted/50 px-3 py-2 text-xs font-medium text-muted-foreground">
+              {group.label}
+            </div>
+            <ul>
+              {groupOffers.map((offer) => {
+                const inServices = selected.has(offer.providerId);
+                const dim = hasSelected && !inServices;
 
-                  const content = (
-                    <>
-                      <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                        <ProviderChip
-                          name={offer.providerName}
-                          monetization={offer.monetization}
-                          className={dim ? "opacity-60" : undefined}
-                        />
-                        {dim ? (
-                          <span
-                            className="shrink-0 text-muted-foreground/70"
-                            title="Not in your services"
-                          >
-                            <EyeSlash
-                              weight="bold"
-                              className="size-3.5"
-                              aria-hidden="true"
-                            />
-                            <span className="sr-only">
-                              Not in your services
-                            </span>
-                          </span>
-                        ) : null}
-                      </div>
-                      {offer.link ? (
+                const content = (
+                  <>
+                    <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                      <ProviderChip
+                        name={offer.providerName}
+                        monetization={offer.monetization}
+                        className={dim ? "opacity-60" : undefined}
+                      />
+                      {dim ? (
                         <span
-                          className={cn(
-                            "shrink-0 text-xs font-medium text-muted-foreground group-hover:text-foreground",
-                            dim && "opacity-60",
-                          )}
+                          className="shrink-0 text-muted-foreground/70"
+                          title="Not in your services"
                         >
-                          Open
+                          <EyeSlash
+                            weight="bold"
+                            className="size-3.5"
+                            aria-hidden="true"
+                          />
+                          <span className="sr-only">Not in your services</span>
                         </span>
                       ) : null}
-                    </>
-                  );
+                    </div>
+                    {offer.link ? (
+                      <span
+                        className={cn(
+                          "shrink-0 text-xs font-medium text-muted-foreground group-hover:text-foreground",
+                          dim && "opacity-60",
+                        )}
+                      >
+                        Open
+                      </span>
+                    ) : null}
+                  </>
+                );
 
-                  return (
-                    <li
-                      key={`${offer.providerId}-${offer.monetization}`}
-                      className={cn(
-                        "border-b last:border-b-0",
-                        dim && "bg-muted/20",
-                      )}
-                    >
-                      {offer.link ? (
-                        <a
-                          href={offer.link}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="group flex min-w-0 items-center justify-between gap-3 px-3 py-2 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
-                        >
-                          {content}
-                        </a>
-                      ) : (
-                        <div className="flex min-w-0 items-center justify-between gap-3 px-3 py-2">
-                          {content}
-                        </div>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          );
-        })}
-      </div>
+                return (
+                  <li
+                    key={`${offer.providerId}-${offer.monetization}`}
+                    className={cn(
+                      "border-b last:border-b-0",
+                      dim && "bg-muted/20",
+                    )}
+                  >
+                    {offer.link ? (
+                      <a
+                        href={offer.link}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="group flex min-w-0 items-center justify-between gap-3 px-3 py-2 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
+                      >
+                        {content}
+                      </a>
+                    ) : (
+                      <div className="flex min-w-0 items-center justify-between gap-3 px-3 py-2">
+                        {content}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        );
+      })}
     </div>
   );
 }

@@ -12,18 +12,16 @@ export type Kind = (typeof KINDS)[number];
 
 export const YEAR_MIN = 1900;
 
-const CURRENT_YEAR = new Date().getFullYear();
-
-// The custom range needs a couple of years past today for decade presets.
-export const YEAR_MAX = Math.max(CURRENT_YEAR, 2029);
+// Range presets need a few years past today.
+export const YEAR_MAX = Math.max(new Date().getFullYear(), 2029);
 
 // Legacy URLs and saved views only ever wrote one of these decade starts.
 export const DECADES = [2020, 2010, 2000, 1990, 1980, 1970, 1960] as const;
 
-const YEAR_OPTIONS: number[] = [];
-for (let year = YEAR_MAX; year >= YEAR_MIN; year -= 1) {
-  YEAR_OPTIONS.push(year);
-}
+const YEAR_OPTIONS = Array.from(
+  { length: YEAR_MAX - YEAR_MIN + 1 },
+  (_, index) => YEAR_MAX - index,
+);
 
 export const YEAR_SELECT_ITEMS = [
   { value: "any", label: "Any year" },
@@ -54,8 +52,7 @@ export interface RatingBounds {
   maxRating: number | null;
 }
 
-// Custom bounds and exact scores share a tenth-point scale. Zero is the off
-// floor, so the selects start at 0.1 and offer "Any" separately.
+// Zero is the off floor, so the selects start at 0.1 and offer "Any".
 export const RATING_RANGE_OPTIONS = Array.from(
   { length: 101 },
   (_, index) => index / 10,
@@ -137,14 +134,11 @@ const clamp = (value: number, min: number, max: number) =>
 
 const numberList = (value: string | null): number[] => {
   if (!value) return [];
-  return [
-    ...new Set(
-      value
-        .split(",")
-        .map(Number)
-        .filter((id) => Number.isInteger(id) && id > 0),
-    ),
-  ].slice(0, 20);
+  const ids = value
+    .split(",")
+    .map(Number)
+    .filter((id) => Number.isInteger(id) && id > 0);
+  return [...new Set(ids)].slice(0, 20);
 };
 
 const yearOrNull = (value: string | null): number | null => {
@@ -179,8 +173,8 @@ export function parseFilters(requestUrl: string): Filters {
   let maxRating = ratingOrNull(params.get("maxRating"));
   if (maxRating !== null && maxRating < minRating) maxRating = minRating;
 
-  // One release range. A legacy decade becomes [start, start + 9], then
-  // intersects with any legacy "from" once so old saved views keep working.
+  // A legacy decade becomes [start, start + 9] and intersects any legacy
+  // "from", so old saved views keep working.
   if (DECADES.includes(rawDecade as (typeof DECADES)[number])) {
     from = from === null ? rawDecade : Math.max(from, rawDecade);
     to = to === null ? rawDecade + 9 : Math.min(to, rawDecade + 9);
@@ -236,8 +230,8 @@ export function yearRangeActive(year: YearRange): boolean {
   return year.from !== null || year.to !== null;
 }
 
-// Sort and search are view state, not filters. Kind is a scope control that
-// Clear filters preserves, so it is not counted or chipped either.
+// Sort and search are view state, and Clear filters keeps the kind scope, so
+// none of them is counted or chipped.
 export function activeFilterCount(filters: Filters): number {
   return [
     filters.providers.length > 0,
@@ -286,8 +280,8 @@ export function matchingYearPreset(year: YearRange) {
 
 export type FilterMode = "presets" | "specific" | "range";
 
-// One section shows one mode. Presets win before the shape test because a
-// decade is a range of years, not a custom one.
+// Presets win before the shape test because a decade is a range of years, not
+// a custom one.
 export function yearFilterMode(year: YearRange): FilterMode {
   if (matchingYearPreset(year)) return "presets";
   if (year.from !== null && year.from === year.to) return "specific";
@@ -308,30 +302,22 @@ export function ratingFilterMode(bounds: RatingBounds): FilterMode {
   return "range";
 }
 
+function yearSpan(year: YearRange): string {
+  const { from, to } = year;
+  if (from !== null && to !== null) {
+    return from === to ? String(from) : from + "-" + to;
+  }
+  if (from !== null) return from + "-now";
+  if (to !== null) return "before " + (to + 1);
+  return "";
+}
+
 export function yearTriggerLabel(year: YearRange): string {
   if (!yearRangeActive(year)) return "Released";
-
-  const preset = matchingYearPreset(year);
-  if (preset) return preset.label;
-
-  if (year.from !== null && year.to !== null) {
-    return year.from === year.to
-      ? String(year.from)
-      : year.from + "-" + year.to;
-  }
-  if (year.from !== null) return year.from + "-now";
-  if (year.to !== null) return "before " + (year.to + 1);
-  return "Released";
+  return matchingYearPreset(year)?.label ?? yearSpan(year);
 }
 
 export function yearRangeLabel(year: YearRange): string | null {
   if (!yearRangeActive(year)) return null;
-  if (year.from !== null && year.to !== null) {
-    return year.from === year.to
-      ? "Released " + year.from
-      : "Released " + year.from + "-" + year.to;
-  }
-  if (year.from !== null) return "Released " + year.from + "-now";
-  if (year.to !== null) return "Released before " + (year.to + 1);
-  return null;
+  return "Released " + yearSpan(year);
 }

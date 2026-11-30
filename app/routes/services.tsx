@@ -83,7 +83,7 @@ export default function Services() {
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search services"
             aria-label="Search services"
-            className=" pl-9"
+            className="pl-9"
           />
         </div>
       </div>
