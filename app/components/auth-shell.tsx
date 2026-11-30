@@ -15,7 +15,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
 
       <section className="flex items-center justify-center px-4 py-10 sm:px-8">
         <div className="w-full max-w-sm">
-          <div className="mb-8 lg:hidden">
+          <div className="mb-4 flex justify-center lg:hidden">
             <Brand />
           </div>
           {children}
