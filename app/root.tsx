@@ -133,7 +133,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     title="Home"
                     className="ml-auto flex items-center transition-colors hover:text-muted-foreground"
                   >
-                    <BrandMark className="size-4" />
+                    <BrandMark className="size-[18px]" />
                   </Link>
                 </header>
 
