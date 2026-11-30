@@ -515,7 +515,7 @@ export function FilterBar({
               <BookmarkSimple weight="bold" />
               <span className="hidden sm:inline">Save</span>
             </PopoverTrigger>
-            <PopoverContent align="end" className="w-64">
+            <PopoverContent className="w-64">
               <p className="text-sm font-semibold">Save this view</p>
               <p className="text-[11px] text-muted-foreground">
                 Keep the current filters one click away.

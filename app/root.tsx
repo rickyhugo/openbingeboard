@@ -128,7 +128,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 <header className="sticky top-0 z-40 flex h-10 shrink-0 items-center border-b border-border/80 bg-card/80 px-3 backdrop-blur-xl md:h-16 md:px-4">
                   <SidebarTrigger />
                   <Brand
-                    className="ml-2 min-w-0 sm:ml-3"
+                    className="ml-auto min-w-0 pl-2 sm:pl-3"
                     wordmarkClassName="hidden sm:inline"
                   />
                 </header>
