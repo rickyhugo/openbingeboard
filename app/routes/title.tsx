@@ -1,5 +1,6 @@
 import { data, isRouteErrorResponse, Link, useLocation } from "react-router";
 import { ArrowLeft, ArrowUpRight } from "@phosphor-icons/react/dist/ssr";
+import { cn } from "cn";
 import { StickyBreadcrumbs } from "~/components/breadcrumbs";
 import { Badge } from "~/components/ui/badge";
 import { buttonVariants } from "~/components/ui/button";
@@ -109,10 +110,14 @@ export default function Title({ loaderData }: Route.ComponentProps) {
           {/* A history shortcut, so it sits outside the breadcrumb nav. */}
           <Link
             to={fromList}
-            className={buttonVariants({ variant: "outline", size: "sm" })}
+            aria-label={backLabel(fromList)}
+            title={backLabel(fromList)}
+            className={cn(
+              buttonVariants({ variant: "outline", size: "default" }),
+              "size-8 p-0",
+            )}
           >
-            <ArrowLeft weight="bold" className="size-3.5" />
-            {backLabel(fromList)}
+            <ArrowLeft weight="bold" className="size-4" />
           </Link>
         </div>
       ) : null}
