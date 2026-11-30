@@ -142,24 +142,31 @@ html {
     @apply font-sans;
     scrollbar-gutter: stable both-edges;
   }
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: var(--border) transparent;
+  /* Chromium and Safari ignore ::-webkit-scrollbar when scrollbar-width or
+     scrollbar-color is set, so the standard properties stay behind @supports.
+     Firefox gets the same colors and a thin track; the others get the shaped
+     8px bar. */
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in oklab, var(--foreground) 22%, transparent)
+        transparent;
+    }
   }
   ::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
+    width: 8px;
+    height: 8px;
   }
   ::-webkit-scrollbar-track,
   ::-webkit-scrollbar-corner {
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: var(--border);
-    border-radius: 0;
+    background-color: color-mix(in oklab, var(--foreground) 22%, transparent);
+    border-radius: 9999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: var(--muted-foreground);
+    background-color: color-mix(in oklab, var(--foreground) 40%, transparent);
   }
   body {
     @apply bg-background text-foreground antialiased;
