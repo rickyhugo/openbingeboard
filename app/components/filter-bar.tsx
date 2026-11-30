@@ -99,10 +99,7 @@ function ResponsiveSurface({
     return (
       <Popover open={open} onOpenChange={onOpenChange}>
         <PopoverTrigger render={trigger} />
-        <PopoverContent
-          align="start"
-          className={cn("max-h-[calc(100dvh-2rem)]", className)}
-        >
+        <PopoverContent align="start" className={className}>
           {header}
           <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
           {footer}
