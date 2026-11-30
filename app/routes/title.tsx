@@ -171,12 +171,6 @@ export default function Title({ loaderData }: Route.ComponentProps) {
                   {title.name}
                 </h1>
 
-                {title.originalName && title.originalName !== title.name ? (
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {title.originalName}
-                  </p>
-                ) : null}
-
                 {title.genres.length > 0 && (
                   <div className="mt-3 flex flex-wrap gap-1.5">
                     {title.genres.map((genre) => (
