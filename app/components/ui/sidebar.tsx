@@ -138,7 +138,7 @@ function SidebarProvider({
           } as React.CSSProperties
         }
         className={cn(
-          "group/sidebar-wrapper flex min-h-dvh w-full has-data-[variant=inset]:bg-muted/60 dark:has-data-[variant=inset]:bg-background",
+          "group/sidebar-wrapper flex min-h-dvh w-full bg-background",
           className,
         )}
         {...props}
