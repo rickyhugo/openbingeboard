@@ -40,14 +40,8 @@ export function TitleOffers({ offers }: { offers: readonly OfferRow[] }) {
                   const inServices = selected.has(offer.providerId);
                   const dim = hasSelected && !inServices;
 
-                  return (
-                    <li
-                      key={`${offer.providerId}-${offer.monetization}`}
-                      className={cn(
-                        "flex min-w-0 items-center justify-between gap-3 border-b px-3 py-2 last:border-b-0",
-                        dim && "bg-muted/20",
-                      )}
-                    >
+                  const content = (
+                    <>
                       <div className="min-w-0 flex-1">
                         <ProviderChip
                           name={offer.providerName}
@@ -61,18 +55,40 @@ export function TitleOffers({ offers }: { offers: readonly OfferRow[] }) {
                         ) : null}
                       </div>
                       {offer.link ? (
-                        <a
-                          href={offer.link}
-                          target="_blank"
-                          rel="noreferrer"
+                        <span
                           className={cn(
-                            "shrink-0 text-xs font-medium text-muted-foreground hover:text-foreground hover:underline",
+                            "shrink-0 text-xs font-medium text-muted-foreground group-hover:text-foreground",
                             dim && "opacity-60",
                           )}
                         >
                           Open
-                        </a>
+                        </span>
                       ) : null}
+                    </>
+                  );
+
+                  return (
+                    <li
+                      key={`${offer.providerId}-${offer.monetization}`}
+                      className={cn(
+                        "border-b last:border-b-0",
+                        dim && "bg-muted/20",
+                      )}
+                    >
+                      {offer.link ? (
+                        <a
+                          href={offer.link}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="group flex min-w-0 items-center justify-between gap-3 px-3 py-2 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
+                        >
+                          {content}
+                        </a>
+                      ) : (
+                        <div className="flex min-w-0 items-center justify-between gap-3 px-3 py-2">
+                          {content}
+                        </div>
+                      )}
                     </li>
                   );
                 })}
