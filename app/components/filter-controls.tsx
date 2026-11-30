@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { CaretUpDown, Check, Checks } from "@phosphor-icons/react/dist/ssr";
 import { cn } from "cn";
 import { ProviderLogo } from "~/components/provider-logo";
@@ -15,16 +15,20 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import {
   EMPTY_YEAR,
   MONETIZATION_LABELS,
   RATING_PRESETS,
   RATING_SELECT_ITEMS,
   RATING_SPECIFIC_SELECT_ITEMS,
+  ratingFilterMode,
   SORT_LABELS,
   SORTS,
   YEAR_PRESETS,
   YEAR_SELECT_ITEMS,
+  yearFilterMode,
+  type FilterMode,
   type Monetization,
   type RatingBounds,
   type Sort,
@@ -41,6 +45,57 @@ const SORT_ITEMS = SORTS.map((value) => ({
   value,
   label: SORT_LABELS[value],
 }));
+
+const FILTER_MODES = [
+  { value: "presets", label: "Presets" },
+  { value: "specific", label: "Specific" },
+  { value: "range", label: "Range" },
+] as const satisfies readonly { value: FilterMode; label: string }[];
+
+// The section's stored bounds decide the mode, so a URL or a cleared filter
+// moves the tab with it. A local choice only moves the tab until the bounds
+// change again.
+function useFilterMode(derived: FilterMode) {
+  const [mode, setMode] = useState(derived);
+
+  useEffect(() => setMode(derived), [derived]);
+
+  return [mode, setMode] as const;
+}
+
+function FilterModeTabs({
+  mode,
+  onModeChange,
+  label,
+  presets,
+  specific,
+  range,
+}: {
+  mode: FilterMode;
+  onModeChange: (mode: FilterMode) => void;
+  label: string;
+  presets: ReactNode;
+  specific: ReactNode;
+  range: ReactNode;
+}) {
+  return (
+    <Tabs
+      value={mode}
+      onValueChange={(next) => onModeChange(next as FilterMode)}
+    >
+      <TabsList className="w-full" aria-label={label}>
+        {FILTER_MODES.map((item) => (
+          <TabsTrigger key={item.value} value={item.value}>
+            {item.label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      <TabsContent value="presets">{presets}</TabsContent>
+      <TabsContent value="specific">{specific}</TabsContent>
+      <TabsContent value="range">{range}</TabsContent>
+    </Tabs>
+  );
+}
 
 export function YearPresetList({
   value,
@@ -155,33 +210,49 @@ export function YearSpecificSelect({
     value.from !== null && value.from === value.to ? value.from : null;
 
   return (
-    <label className="block space-y-1">
-      <span className="text-[11px] font-medium text-muted-foreground">
-        Specific year
-      </span>
-      <Select
-        value={exact === null ? "any" : String(exact)}
-        onValueChange={(next) =>
-          onChange(
-            next === "any"
-              ? { ...EMPTY_YEAR }
-              : { from: Number(next), to: Number(next) },
-          )
-        }
-        items={YEAR_SELECT_ITEMS}
-      >
-        <SelectTrigger className="w-full" aria-label="Specific release year">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {YEAR_SELECT_ITEMS.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </label>
+    <Select
+      value={exact === null ? "any" : String(exact)}
+      onValueChange={(next) =>
+        onChange(
+          next === "any"
+            ? { ...EMPTY_YEAR }
+            : { from: Number(next), to: Number(next) },
+        )
+      }
+      items={YEAR_SELECT_ITEMS}
+    >
+      <SelectTrigger className="w-full" aria-label="Specific release year">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {YEAR_SELECT_ITEMS.map((item) => (
+          <SelectItem key={item.value} value={item.value}>
+            {item.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+export function YearFilterSection({
+  value,
+  onChange,
+}: {
+  value: YearRange;
+  onChange: (year: YearRange) => void;
+}) {
+  const [mode, setMode] = useFilterMode(yearFilterMode(value));
+
+  return (
+    <FilterModeTabs
+      mode={mode}
+      onModeChange={setMode}
+      label="Released filter mode"
+      presets={<YearPresetList value={value} onChange={onChange} />}
+      specific={<YearSpecificSelect value={value} onChange={onChange} />}
+      range={<YearRangeFields value={value} onChange={onChange} />}
+    />
   );
 }
 
@@ -456,33 +527,49 @@ export function RatingSpecificSelect({
       : null;
 
   return (
-    <label className="block space-y-1">
-      <span className="text-[11px] font-medium text-muted-foreground">
-        Specific rating
-      </span>
-      <Select
-        value={exact === null ? "any" : String(exact)}
-        onValueChange={(next) =>
-          onChange(
-            next === "any"
-              ? { minRating: 0, maxRating: null }
-              : { minRating: Number(next), maxRating: Number(next) },
-          )
-        }
-        items={RATING_SPECIFIC_SELECT_ITEMS}
-      >
-        <SelectTrigger className="w-full" aria-label="Specific IMDb rating">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {RATING_SPECIFIC_SELECT_ITEMS.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </label>
+    <Select
+      value={exact === null ? "any" : String(exact)}
+      onValueChange={(next) =>
+        onChange(
+          next === "any"
+            ? { minRating: 0, maxRating: null }
+            : { minRating: Number(next), maxRating: Number(next) },
+        )
+      }
+      items={RATING_SPECIFIC_SELECT_ITEMS}
+    >
+      <SelectTrigger className="w-full" aria-label="Specific IMDb rating">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {RATING_SPECIFIC_SELECT_ITEMS.map((item) => (
+          <SelectItem key={item.value} value={item.value}>
+            {item.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+export function RatingFilterSection({
+  value,
+  onChange,
+}: {
+  value: RatingBounds;
+  onChange: (rating: RatingBounds) => void;
+}) {
+  const [mode, setMode] = useFilterMode(ratingFilterMode(value));
+
+  return (
+    <FilterModeTabs
+      mode={mode}
+      onModeChange={setMode}
+      label="IMDb rating filter mode"
+      presets={<RatingPresetList value={value} onChange={onChange} />}
+      specific={<RatingSpecificSelect value={value} onChange={onChange} />}
+      range={<RatingRangeFields value={value} onChange={onChange} />}
+    />
   );
 }
 

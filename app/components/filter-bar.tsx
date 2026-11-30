@@ -17,13 +17,9 @@ import {
   AccessSelect,
   GenreSelect,
   ProviderPicker,
-  RatingPresetList,
-  RatingRangeFields,
-  RatingSpecificSelect,
+  RatingFilterSection,
   SortSelect,
-  YearPresetList,
-  YearRangeFields,
-  YearSpecificSelect,
+  YearFilterSection,
 } from "~/components/filter-controls";
 import { useProfile } from "~/components/profile-provider";
 import { Button, buttonVariants } from "~/components/ui/button";
@@ -321,23 +317,10 @@ export function FilterBar({
               <span className="truncate">{yearTriggerLabel(filters.year)}</span>
             </PopoverTrigger>
             <PopoverContent align="start" className="w-64">
-              <YearPresetList
+              <YearFilterSection
                 value={filters.year}
                 onChange={(year) => apply({ year })}
               />
-              <div className="border-t border-border/70 pt-2.5">
-                <YearSpecificSelect
-                  value={filters.year}
-                  onChange={(year) => apply({ year })}
-                />
-              </div>
-              <div className="space-y-1.5 border-t border-border/70 pt-2.5">
-                <p className="eyebrow">Custom range</p>
-                <YearRangeFields
-                  value={filters.year}
-                  onChange={(year) => apply({ year })}
-                />
-              </div>
             </PopoverContent>
           </Popover>
 
@@ -384,25 +367,10 @@ export function FilterBar({
               </div>
               <section className="space-y-2">
                 <p className="eyebrow">IMDb rating</p>
-                <RatingPresetList
+                <RatingFilterSection
                   value={filters}
                   onChange={(rating) => apply(rating)}
                 />
-                <div className="border-t border-border/70 pt-2">
-                  <RatingSpecificSelect
-                    value={filters}
-                    onChange={(rating) => apply(rating)}
-                  />
-                </div>
-                <div className="space-y-1.5 border-t border-border/70 pt-2">
-                  <p className="text-[11px] font-medium text-muted-foreground">
-                    Custom range
-                  </p>
-                  <RatingRangeFields
-                    value={filters}
-                    onChange={(rating) => apply(rating)}
-                  />
-                </div>
               </section>
               <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-2.5">
                 <Button
@@ -467,25 +435,10 @@ export function FilterBar({
                 <div className="space-y-5">
                   <section className="space-y-2">
                     <p className="eyebrow">Released</p>
-                    <YearPresetList
+                    <YearFilterSection
                       value={draft.year}
                       onChange={(year) => updateDraft({ year })}
                     />
-                    <div className="border-t border-border/70 pt-2">
-                      <YearSpecificSelect
-                        value={draft.year}
-                        onChange={(year) => updateDraft({ year })}
-                      />
-                    </div>
-                    <div className="space-y-1.5 border-t border-border/70 pt-2">
-                      <p className="text-[11px] font-medium text-muted-foreground">
-                        Custom range
-                      </p>
-                      <YearRangeFields
-                        value={draft.year}
-                        onChange={(year) => updateDraft({ year })}
-                      />
-                    </div>
                   </section>
 
                   <section className="space-y-1.5">
@@ -510,25 +463,10 @@ export function FilterBar({
 
                   <section className="space-y-2">
                     <p className="eyebrow">IMDb rating</p>
-                    <RatingPresetList
+                    <RatingFilterSection
                       value={draft}
                       onChange={(rating) => updateDraft(rating)}
                     />
-                    <div className="border-t border-border/70 pt-2">
-                      <RatingSpecificSelect
-                        value={draft}
-                        onChange={(rating) => updateDraft(rating)}
-                      />
-                    </div>
-                    <div className="space-y-1.5 border-t border-border/70 pt-2">
-                      <p className="text-[11px] font-medium text-muted-foreground">
-                        Custom range
-                      </p>
-                      <RatingRangeFields
-                        value={draft}
-                        onChange={(rating) => updateDraft(rating)}
-                      />
-                    </div>
                   </section>
 
                   <section className="space-y-2">

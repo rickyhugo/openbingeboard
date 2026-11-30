@@ -284,6 +284,30 @@ export function matchingYearPreset(year: YearRange) {
   );
 }
 
+export type FilterMode = "presets" | "specific" | "range";
+
+// One section shows one mode. Presets win before the shape test because a
+// decade is a range of years, not a custom one.
+export function yearFilterMode(year: YearRange): FilterMode {
+  if (matchingYearPreset(year)) return "presets";
+  if (year.from !== null && year.from === year.to) return "specific";
+  return "range";
+}
+
+export function ratingFilterMode(bounds: RatingBounds): FilterMode {
+  if (!ratingRangeActive(bounds)) return "presets";
+  const preset = RATING_PRESETS.some(
+    (item) =>
+      item.minRating === bounds.minRating &&
+      item.maxRating === bounds.maxRating,
+  );
+  if (preset) return "presets";
+  if (bounds.maxRating !== null && bounds.minRating === bounds.maxRating) {
+    return "specific";
+  }
+  return "range";
+}
+
 export function yearTriggerLabel(year: YearRange): string {
   if (!yearRangeActive(year)) return "Released";
 
