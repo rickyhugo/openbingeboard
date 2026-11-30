@@ -26,7 +26,7 @@ for (let year = YEAR_MAX; year >= YEAR_MIN; year -= 1) {
 }
 
 export const YEAR_SELECT_ITEMS = [
-  { value: "any", label: "Any" },
+  { value: "any", label: "Any year" },
   ...YEAR_OPTIONS.map((year) => ({ value: String(year), label: String(year) })),
 ];
 
@@ -49,6 +49,38 @@ export const YEAR_PRESETS = [
   { label: "Before 1960", range: { from: null, to: 1959 } },
 ] as const satisfies readonly { label: string; range: YearRange }[];
 
+export interface RatingBounds {
+  minRating: number;
+  maxRating: number | null;
+}
+
+// Custom rating bounds step by half a point. Zero is the off floor, so the
+// selects start at 0.5 and offer "Any" separately.
+export const RATING_RANGE_OPTIONS = Array.from(
+  { length: 21 },
+  (_, index) => index * 0.5,
+);
+
+export function formatRating(value: number): string {
+  return Number.isInteger(value) ? String(value) : value.toFixed(1);
+}
+
+export const RATING_SELECT_ITEMS = [
+  { value: "any", label: "Any" },
+  ...RATING_RANGE_OPTIONS.filter((rating) => rating > 0).map((rating) => ({
+    value: String(rating),
+    label: formatRating(rating),
+  })),
+];
+
+export const RATING_PRESETS = [
+  { label: "Any rating", minRating: 0, maxRating: null },
+  { label: "IMDb 9+", minRating: 9, maxRating: null },
+  { label: "IMDb 8+", minRating: 8, maxRating: null },
+  { label: "IMDb 7+", minRating: 7, maxRating: null },
+  { label: "IMDb 6+", minRating: 6, maxRating: null },
+] as const satisfies readonly (RatingBounds & { label: string })[];
+
 export interface Filters {
   q: string;
   providers: number[];
@@ -57,6 +89,7 @@ export interface Filters {
   monetization: Monetization;
   kind: Kind;
   minRating: number;
+  maxRating: number | null;
   sort: Sort;
   page: number;
 }
@@ -69,6 +102,7 @@ export const DEFAULT_FILTERS: Filters = {
   monetization: "all",
   kind: "all",
   minRating: 0,
+  maxRating: null,
   sort: "rating",
   page: 1,
 };
@@ -116,6 +150,14 @@ const yearOrNull = (value: string | null): number | null => {
     : null;
 };
 
+const ratingOrNull = (value: string | null): number | null => {
+  if (value === null || value.trim() === "") return null;
+  const rating = Number(value);
+  if (!Number.isFinite(rating)) return null;
+  const rounded = Math.round(rating * 10) / 10;
+  return rounded > 0 && rounded <= 10 ? rounded : null;
+};
+
 export function parseFilters(requestUrl: string): Filters {
   const params = new URL(requestUrl).searchParams;
 
@@ -126,6 +168,11 @@ export function parseFilters(requestUrl: string): Filters {
 
   let from = yearOrNull(params.get("from"));
   let to = yearOrNull(params.get("to"));
+  const minRating = Number.isFinite(rawRating)
+    ? clamp(Math.round(rawRating * 10) / 10, 0, 10)
+    : 0;
+  let maxRating = ratingOrNull(params.get("maxRating"));
+  if (maxRating !== null && maxRating < minRating) maxRating = minRating;
 
   // One release range. A legacy decade becomes [start, start + 9], then
   // intersects with any legacy "from" once so old saved views keep working.
@@ -145,9 +192,8 @@ export function parseFilters(requestUrl: string): Filters {
       DEFAULT_FILTERS.monetization,
     ),
     kind: oneOf(KINDS, params.get("kind"), DEFAULT_FILTERS.kind),
-    minRating: Number.isFinite(rawRating)
-      ? clamp(Math.round(rawRating * 10) / 10, 0, 10)
-      : 0,
+    minRating,
+    maxRating,
     sort: oneOf(SORTS, params.get("sort"), DEFAULT_FILTERS.sort),
     page: Number.isInteger(rawPage) ? clamp(rawPage, 1, MAX_PAGE) : 1,
   };
@@ -172,6 +218,9 @@ export function toSearchParams(
   }
   if (next.kind !== "all") params.set("kind", next.kind);
   if (next.minRating > 0) params.set("minRating", String(next.minRating));
+  if (next.maxRating !== null) {
+    params.set("maxRating", String(next.maxRating));
+  }
   if (next.sort !== "rating") params.set("sort", next.sort);
   if (next.page > 1) params.set("page", String(next.page));
 
@@ -190,7 +239,7 @@ export function activeFilterCount(filters: Filters): number {
     filters.genre !== null,
     yearRangeActive(filters.year),
     filters.monetization !== "all",
-    filters.minRating > 0,
+    ratingRangeActive(filters),
   ].filter(Boolean).length;
 }
 
@@ -206,8 +255,22 @@ export function clearFilters(filters: Filters): Filters {
     year: { ...EMPTY_YEAR },
     monetization: "all",
     minRating: 0,
+    maxRating: null,
     page: 1,
   };
+}
+
+export function ratingRangeActive(bounds: RatingBounds): boolean {
+  return bounds.minRating > 0 || bounds.maxRating !== null;
+}
+
+export function ratingRangeLabel(bounds: RatingBounds): string | null {
+  const { minRating, maxRating } = bounds;
+  if (!ratingRangeActive(bounds)) return null;
+  if (maxRating === null) return "IMDb " + formatRating(minRating) + "+";
+  if (minRating === 0) return "IMDb up to " + formatRating(maxRating);
+  if (minRating === maxRating) return "IMDb " + formatRating(minRating);
+  return "IMDb " + formatRating(minRating) + "-" + formatRating(maxRating);
 }
 
 export function matchingYearPreset(year: YearRange) {
@@ -223,7 +286,9 @@ export function yearTriggerLabel(year: YearRange): string {
   if (preset) return preset.label;
 
   if (year.from !== null && year.to !== null) {
-    return year.from + "-" + year.to;
+    return year.from === year.to
+      ? String(year.from)
+      : year.from + "-" + year.to;
   }
   if (year.from !== null) return year.from + "-now";
   if (year.to !== null) return "before " + (year.to + 1);
@@ -233,7 +298,9 @@ export function yearTriggerLabel(year: YearRange): string {
 export function yearRangeLabel(year: YearRange): string | null {
   if (!yearRangeActive(year)) return null;
   if (year.from !== null && year.to !== null) {
-    return "Released " + year.from + "-" + year.to;
+    return year.from === year.to
+      ? "Released " + year.from
+      : "Released " + year.from + "-" + year.to;
   }
   if (year.from !== null) return "Released " + year.from + "-now";
   if (year.to !== null) return "Released before " + (year.to + 1);

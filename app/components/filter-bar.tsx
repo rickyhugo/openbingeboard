@@ -17,10 +17,12 @@ import {
   AccessSelect,
   GenreCombobox,
   ProviderPicker,
-  RatingSelect,
+  RatingPresetList,
+  RatingRangeFields,
   SortSelect,
   YearPresetList,
   YearRangeFields,
+  YearSpecificSelect,
 } from "~/components/filter-controls";
 import { useProfile } from "~/components/profile-provider";
 import { Button, buttonVariants } from "~/components/ui/button";
@@ -43,6 +45,7 @@ import {
   DEFAULT_FILTERS,
   EMPTY_YEAR,
   MONETIZATION_LABELS,
+  ratingRangeLabel,
   toSearchParams,
   yearRangeActive,
   yearRangeLabel,
@@ -155,11 +158,12 @@ export function FilterBar({
   if (yearLabel) {
     chips.push({ key: "year", label: yearLabel, clear: { year: EMPTY_YEAR } });
   }
-  if (filters.minRating > 0) {
+  const ratingLabel = ratingRangeLabel(filters);
+  if (ratingLabel) {
     chips.push({
       key: "rating",
-      label: "IMDb " + filters.minRating + "+",
-      clear: { minRating: 0 },
+      label: ratingLabel,
+      clear: { minRating: 0, maxRating: null },
     });
   }
   if (filters.genre !== null) {
@@ -320,6 +324,12 @@ export function FilterBar({
                 value={filters.year}
                 onChange={(year) => apply({ year })}
               />
+              <div className="border-t border-border/70 pt-2.5">
+                <YearSpecificSelect
+                  value={filters.year}
+                  onChange={(year) => apply({ year })}
+                />
+              </div>
               <div className="space-y-1.5 border-t border-border/70 pt-2.5">
                 <p className="eyebrow">Custom range</p>
                 <YearRangeFields
@@ -362,26 +372,31 @@ export function FilterBar({
                   onChange={(genre) => apply({ genre })}
                 />
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="space-y-1.5">
-                  <span className="text-[11px] font-medium text-muted-foreground">
-                    Access
-                  </span>
-                  <AccessSelect
-                    value={filters.monetization}
-                    onChange={(monetization) => apply({ monetization })}
-                  />
-                </label>
-                <label className="space-y-1.5">
-                  <span className="text-[11px] font-medium text-muted-foreground">
-                    Rating
-                  </span>
-                  <RatingSelect
-                    value={filters.minRating}
-                    onChange={(minRating) => apply({ minRating })}
-                  />
-                </label>
+              <div className="space-y-1.5">
+                <span className="text-[11px] font-medium text-muted-foreground">
+                  Access
+                </span>
+                <AccessSelect
+                  value={filters.monetization}
+                  onChange={(monetization) => apply({ monetization })}
+                />
               </div>
+              <section className="space-y-2">
+                <p className="eyebrow">IMDb rating</p>
+                <RatingPresetList
+                  value={filters}
+                  onChange={(rating) => apply(rating)}
+                />
+                <div className="space-y-1.5 border-t border-border/70 pt-2">
+                  <p className="text-[11px] font-medium text-muted-foreground">
+                    Custom range
+                  </p>
+                  <RatingRangeFields
+                    value={filters}
+                    onChange={(rating) => apply(rating)}
+                  />
+                </div>
+              </section>
               <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-2.5">
                 <Button
                   type="button"
@@ -449,6 +464,12 @@ export function FilterBar({
                       value={draft.year}
                       onChange={(year) => updateDraft({ year })}
                     />
+                    <div className="border-t border-border/70 pt-2">
+                      <YearSpecificSelect
+                        value={draft.year}
+                        onChange={(year) => updateDraft({ year })}
+                      />
+                    </div>
                     <div className="space-y-1.5 border-t border-border/70 pt-2">
                       <p className="text-[11px] font-medium text-muted-foreground">
                         Custom range
@@ -470,28 +491,32 @@ export function FilterBar({
                     />
                   </section>
 
-                  <div className="grid grid-cols-2 gap-3">
-                    <label className="space-y-1.5">
-                      <span className="text-[11px] font-medium text-muted-foreground">
-                        Access
-                      </span>
-                      <AccessSelect
-                        value={draft.monetization}
-                        onChange={(monetization) =>
-                          updateDraft({ monetization })
-                        }
-                      />
-                    </label>
-                    <label className="space-y-1.5">
-                      <span className="text-[11px] font-medium text-muted-foreground">
-                        Rating
-                      </span>
-                      <RatingSelect
-                        value={draft.minRating}
-                        onChange={(minRating) => updateDraft({ minRating })}
-                      />
-                    </label>
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] font-medium text-muted-foreground">
+                      Access
+                    </span>
+                    <AccessSelect
+                      value={draft.monetization}
+                      onChange={(monetization) => updateDraft({ monetization })}
+                    />
                   </div>
+
+                  <section className="space-y-2">
+                    <p className="eyebrow">IMDb rating</p>
+                    <RatingPresetList
+                      value={draft}
+                      onChange={(rating) => updateDraft(rating)}
+                    />
+                    <div className="space-y-1.5 border-t border-border/70 pt-2">
+                      <p className="text-[11px] font-medium text-muted-foreground">
+                        Custom range
+                      </p>
+                      <RatingRangeFields
+                        value={draft}
+                        onChange={(rating) => updateDraft(rating)}
+                      />
+                    </div>
+                  </section>
 
                   <section className="space-y-2">
                     <div className="flex items-center justify-between">
@@ -584,7 +609,7 @@ export function FilterBar({
           </Popover>
         </div>
 
-        {chips.length > 0 ? (
+        {chips.length > 0 || status ? (
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
             {chips.map((chip) => (
               <button
@@ -597,51 +622,44 @@ export function FilterBar({
                 <X weight="bold" className="size-3 opacity-50" />
               </button>
             ))}
-            <button
-              type="button"
-              onClick={clearAllFilters}
-              className="ml-1 text-[11px] font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-            >
-              Clear all
-            </button>
-          </div>
-        ) : null}
-
-        <div
-          className={`grid transition-[grid-template-rows,opacity] duration-200 ${
-            status ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
-          }`}
-        >
-          <div className="overflow-hidden">
+            {chips.length > 0 ? (
+              <button
+                type="button"
+                onClick={clearAllFilters}
+                className="ml-1 text-[11px] font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+              >
+                Clear all
+              </button>
+            ) : null}
             {status ? (
               <div
                 role="status"
-                className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1"
+                className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 pl-1"
               >
                 {status.kind === "refining" ? (
-                  <p className="font-mono text-[10px] text-muted-foreground">
+                  <span className="font-mono text-[10px] text-muted-foreground">
                     refining results…
-                  </p>
+                  </span>
                 ) : status.count > 0 ? (
-                  <p className="font-mono text-[10px] text-muted-foreground">
-                    {status.count} matches for your description
-                  </p>
+                  <span className="font-mono text-[10px] text-muted-foreground">
+                    {status.count} {status.count === 1 ? "match" : "matches"}
+                  </span>
                 ) : null}
                 {status.kind === "done" && status.anchor ? (
-                  <p className="text-xs text-muted-foreground">
+                  <span className="text-[11px] text-muted-foreground">
                     Anchored to{" "}
                     <Link
                       to={"/title/" + encodeURIComponent(status.anchor.id)}
-                      className="font-medium text-foreground underline underline-offset-4"
+                      className="font-medium underline decoration-muted-foreground/40 underline-offset-2 hover:text-foreground hover:decoration-foreground"
                     >
                       {status.anchor.name}
                     </Link>
-                  </p>
+                  </span>
                 ) : null}
               </div>
             ) : null}
           </div>
-        </div>
+        ) : null}
       </div>
     </div>
   );

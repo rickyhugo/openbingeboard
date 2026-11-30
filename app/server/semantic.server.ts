@@ -32,6 +32,7 @@ interface SemanticOptions {
   kind?: "movie" | "series";
   limit?: number;
   minRating?: number;
+  maxRating?: number | null;
   yearFrom?: number;
   yearTo?: number;
   genre?: number;
@@ -169,6 +170,7 @@ export const searchSemanticTitles = (
 
     const sql = yield* SqlClient.SqlClient;
     const minRating = options.minRating ?? 0;
+    const maxRating = options.maxRating ?? null;
     const eligible = yield* sql<IdRow>`
       SELECT DISTINCT o.title_id AS id
       FROM offer o
@@ -204,6 +206,16 @@ export const searchSemanticTitles = (
                 WHERE r.title_id = t.id
                   AND r.source = 'imdb'
                   AND r.score >= ${minRating}
+              )`
+            : sql``
+        }
+        ${
+          maxRating !== null
+            ? sql`AND EXISTS (
+                SELECT 1 FROM rating r
+                WHERE r.title_id = t.id
+                  AND r.source = 'imdb'
+                  AND r.score <= ${maxRating}
               )`
             : sql``
         }

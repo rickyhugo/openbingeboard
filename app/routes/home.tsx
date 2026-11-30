@@ -190,6 +190,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
             dim: EMBEDDING_MODEL.dim,
             kind: filters.kind !== "all" ? filters.kind : constraints.kind,
             minRating: Math.max(constraints.minRating, filters.minRating),
+            maxRating: filters.maxRating ?? undefined,
             yearFrom: semanticYear.from ?? undefined,
             yearTo: semanticYear.to ?? undefined,
             genre: filters.genre ?? undefined,

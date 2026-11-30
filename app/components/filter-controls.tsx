@@ -17,31 +17,25 @@ import {
   SelectValue,
 } from "~/components/ui/select";
 import {
+  EMPTY_YEAR,
   MONETIZATION_LABELS,
+  RATING_PRESETS,
+  RATING_SELECT_ITEMS,
   SORT_LABELS,
   SORTS,
   YEAR_PRESETS,
   YEAR_SELECT_ITEMS,
   type Monetization,
+  type RatingBounds,
   type Sort,
   type YearRange,
 } from "~/lib/filters";
 import type { GenreRow } from "~/server/extras.server";
 import type { ProviderRow } from "~/server/queries.server";
 
-const RATING_OPTIONS = [9, 8, 7, 6];
-
 const ACCESS_ITEMS = (
   Object.entries(MONETIZATION_LABELS) as [Monetization, string][]
 ).map(([value, label]) => ({ value, label }));
-
-const RATING_ITEMS = [
-  { value: "0", label: "Any rating" },
-  ...RATING_OPTIONS.map((rating) => ({
-    value: String(rating),
-    label: "IMDb " + rating + "+",
-  })),
-];
 
 const SORT_ITEMS = SORTS.map((value) => ({
   value,
@@ -150,6 +144,47 @@ export function YearRangeFields({
   );
 }
 
+export function YearSpecificSelect({
+  value,
+  onChange,
+}: {
+  value: YearRange;
+  onChange: (year: YearRange) => void;
+}) {
+  const exact =
+    value.from !== null && value.from === value.to ? value.from : null;
+
+  return (
+    <label className="block space-y-1">
+      <span className="text-[11px] font-medium text-muted-foreground">
+        Specific year
+      </span>
+      <Select
+        value={exact === null ? "any" : String(exact)}
+        onValueChange={(next) =>
+          onChange(
+            next === "any"
+              ? { ...EMPTY_YEAR }
+              : { from: Number(next), to: Number(next) },
+          )
+        }
+        items={YEAR_SELECT_ITEMS}
+      >
+        <SelectTrigger className="w-full" aria-label="Specific release year">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {YEAR_SELECT_ITEMS.map((item) => (
+            <SelectItem key={item.value} value={item.value}>
+              {item.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </label>
+  );
+}
+
 export function GenreCombobox({
   genres,
   value,
@@ -214,30 +249,115 @@ export function AccessSelect({
   );
 }
 
-export function RatingSelect({
+export function RatingPresetList({
   value,
   onChange,
 }: {
-  value: number;
-  onChange: (value: number) => void;
+  value: RatingBounds;
+  onChange: (rating: RatingBounds) => void;
 }) {
   return (
-    <Select
-      value={String(value)}
-      onValueChange={(next) => onChange(Number(next))}
-      items={RATING_ITEMS}
-    >
-      <SelectTrigger className="w-full" aria-label="Minimum IMDb rating">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {RATING_ITEMS.map((item) => (
-          <SelectItem key={item.value} value={item.value}>
-            {item.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <div className="space-y-0.5">
+      {RATING_PRESETS.map((preset) => {
+        const active =
+          preset.minRating === value.minRating &&
+          preset.maxRating === value.maxRating;
+        return (
+          <button
+            key={preset.label}
+            type="button"
+            aria-pressed={active}
+            onClick={() =>
+              onChange({
+                minRating: preset.minRating,
+                maxRating: preset.maxRating,
+              })
+            }
+            className={cn(
+              "flex h-7 w-full items-center justify-between px-2 text-left text-xs transition-colors hover:bg-muted",
+              active && "bg-muted/60",
+            )}
+          >
+            <span>{preset.label}</span>
+            {active ? <Check weight="bold" className="size-3.5" /> : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function RatingRangeFields({
+  value,
+  onChange,
+}: {
+  value: RatingBounds;
+  onChange: (rating: RatingBounds) => void;
+}) {
+  function setMin(raw: string) {
+    const minRating = raw === "any" ? 0 : Number(raw);
+    const maxRating =
+      minRating > 0 && value.maxRating !== null && minRating > value.maxRating
+        ? minRating
+        : value.maxRating;
+    onChange({ minRating, maxRating });
+  }
+
+  function setMax(raw: string) {
+    const maxRating = raw === "any" ? null : Number(raw);
+    const minRating =
+      maxRating !== null && maxRating < value.minRating
+        ? maxRating
+        : value.minRating;
+    onChange({ minRating, maxRating });
+  }
+
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <label className="space-y-1">
+        <span className="text-[11px] font-medium text-muted-foreground">
+          From
+        </span>
+        <Select
+          value={value.minRating === 0 ? "any" : String(value.minRating)}
+          onValueChange={(next) => setMin(String(next))}
+          items={RATING_SELECT_ITEMS}
+        >
+          <SelectTrigger className="w-full" aria-label="Minimum IMDb rating">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {RATING_SELECT_ITEMS.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </label>
+
+      <label className="space-y-1">
+        <span className="text-[11px] font-medium text-muted-foreground">
+          To
+        </span>
+        <Select
+          value={value.maxRating === null ? "any" : String(value.maxRating)}
+          onValueChange={(next) => setMax(String(next))}
+          items={RATING_SELECT_ITEMS}
+        >
+          <SelectTrigger className="w-full" aria-label="Maximum IMDb rating">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {RATING_SELECT_ITEMS.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </label>
+    </div>
   );
 }
 

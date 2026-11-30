@@ -9,6 +9,7 @@ interface SearchBody {
   services?: unknown;
   kind?: unknown;
   minRating?: unknown;
+  maxRating?: unknown;
   yearFrom?: unknown;
   yearTo?: unknown;
   genre?: unknown;
@@ -77,6 +78,14 @@ export async function action({ request }: Route.ActionArgs) {
       ? body.minRating
       : 0;
 
+  const maxRating =
+    typeof body.maxRating === "number" &&
+    Number.isFinite(body.maxRating) &&
+    body.maxRating > 0 &&
+    body.maxRating <= 10
+      ? body.maxRating
+      : null;
+
   const yearFrom =
     typeof body.yearFrom === "number" &&
     Number.isInteger(body.yearFrom) &&
@@ -120,6 +129,7 @@ export async function action({ request }: Route.ActionArgs) {
       kind,
       limit: 18,
       minRating,
+      maxRating,
       yearFrom,
       yearTo,
       genre,

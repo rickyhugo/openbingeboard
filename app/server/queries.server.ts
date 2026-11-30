@@ -211,6 +211,17 @@ export const listTitles = (region: string, filters: Filters) =>
       );
     }
 
+    if (filters.maxRating !== null) {
+      conditions.push(
+        sql`EXISTS (
+          SELECT 1 FROM rating r
+          WHERE r.title_id = t.id
+            AND r.source = 'imdb'
+            AND r.score <= ${filters.maxRating}
+        )`,
+      );
+    }
+
     const where = sql.and(conditions);
     const offset = (filters.page - 1) * PAGE_SIZE;
 
