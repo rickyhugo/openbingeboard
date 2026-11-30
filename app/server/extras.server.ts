@@ -1,5 +1,7 @@
-import { Effect } from "effect";
-import { SqlClient } from "effect/sql";
+import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
+import { getDb } from "~/db/client.server";
+import { genre, offer, provider, rating, title } from "~/db/schema";
 import type { OfferRow, TitleRow } from "~/server/queries.server";
 
 export interface GenreRow {
@@ -13,78 +15,100 @@ export interface ImdbStats {
   histogram: readonly { bucket: number; count: number }[];
 }
 
-const placeholders = (ids: readonly string[]) => ids.map(() => "?").join(", ");
+const imdb = alias(rating, "imdb");
+const rt = alias(rating, "rt");
 
-export const listGenres = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient;
+const titleFields = {
+  id: title.id,
+  kind: title.kind,
+  name: title.name,
+  year: title.year,
+  posterPath: title.posterPath,
+  popularity: title.popularity,
+  tmdbVote: title.tmdbVote,
+  imdbScore: imdb.score,
+  rtScore: rt.score,
+};
 
-  return yield* sql.unsafe<GenreRow>(
-    "SELECT id, name FROM genre ORDER BY name",
-  );
-});
+const offerFields = {
+  titleId: offer.titleId,
+  providerId: offer.providerId,
+  providerName: provider.name,
+  monetization: offer.monetization,
+  link: offer.link,
+};
 
-export const getTitlesByIds = (ids: readonly string[]) =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    if (ids.length === 0) return [];
+const offerOrder = sql`case ${offer.monetization}
+  when 'flatrate' then 0 when 'free' then 1 when 'ads' then 2
+  when 'rent' then 3 else 4 end, ${provider.displayPriority}`;
 
-    return yield* sql.unsafe<TitleRow>(
-      `SELECT t.id, t.kind, t.name, t.year, t.poster_path AS posterPath,
-        t.popularity, t.tmdb_vote AS tmdbVote, imdb.score AS imdbScore, rt.score AS rtScore
-      FROM title t
-      LEFT JOIN rating imdb ON imdb.title_id = t.id AND imdb.source = 'imdb'
-      LEFT JOIN rating rt ON rt.title_id = t.id AND rt.source = 'rt'
-      WHERE t.id IN (${placeholders(ids)})
-      ORDER BY t.name COLLATE NOCASE`,
-      [...ids],
-    );
-  });
+export const listGenres = (): Promise<GenreRow[]> =>
+  getDb()
+    .select({ id: genre.id, name: genre.name })
+    .from(genre)
+    .orderBy(asc(genre.name));
 
-export const getTitlesWithOffers = (region: string, ids: readonly string[]) =>
-  Effect.gen(function* () {
-    const titles = yield* getTitlesByIds(ids);
-    if (titles.length === 0) return { titles, offers: {} };
+export const getTitlesByIds = async (
+  ids: readonly string[],
+): Promise<TitleRow[]> => {
+  if (ids.length === 0) return [];
 
-    const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql.unsafe<OfferRow>(
-      `SELECT o.title_id AS titleId, o.provider_id AS providerId,
-        p.name AS providerName, o.monetization, o.link
-      FROM offer o JOIN provider p ON p.id = o.provider_id
-      WHERE o.region = ? AND o.title_id IN (${placeholders(ids)})
-      ORDER BY CASE o.monetization
-        WHEN 'flatrate' THEN 0 WHEN 'free' THEN 1 WHEN 'ads' THEN 2
-        WHEN 'rent' THEN 3 ELSE 4 END, p.display_priority`,
-      [region, ...ids],
-    );
+  return getDb()
+    .select(titleFields)
+    .from(title)
+    .leftJoin(imdb, and(eq(imdb.titleId, title.id), eq(imdb.source, "imdb")))
+    .leftJoin(rt, and(eq(rt.titleId, title.id), eq(rt.source, "rt")))
+    .where(inArray(title.id, [...ids]))
+    .orderBy(sql`${title.name} collate nocase`);
+};
 
-    const offers: Record<string, OfferRow[]> = {};
-    for (const row of rows) (offers[row.titleId] ??= []).push(row);
+export const getTitlesWithOffers = async (
+  region: string,
+  ids: readonly string[],
+): Promise<{ titles: TitleRow[]; offers: Record<string, OfferRow[]> }> => {
+  const titles = await getTitlesByIds(ids);
+  if (titles.length === 0) return { titles, offers: {} };
 
-    return { titles, offers };
-  });
+  const rows = await getDb()
+    .select(offerFields)
+    .from(offer)
+    .innerJoin(provider, eq(provider.id, offer.providerId))
+    .where(and(eq(offer.region, region), inArray(offer.titleId, [...ids])))
+    .orderBy(offerOrder);
 
-export const getImdbStats = (score: number) =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
+  const offers: Record<string, OfferRow[]> = {};
+  for (const row of rows) (offers[row.titleId] ??= []).push(row);
 
-    const histogram = yield* sql.unsafe<{ bucket: number; count: number }>(
-      "SELECT CAST(score AS INTEGER) AS bucket, COUNT(*) AS count " +
-        "FROM rating WHERE source = 'imdb' GROUP BY bucket ORDER BY bucket",
-    );
-    const totals = yield* sql.unsafe<{ total: number }>(
-      "SELECT COUNT(*) AS total FROM rating WHERE source = 'imdb'",
-    );
-    const below = yield* sql.unsafe<{ below: number }>(
-      "SELECT COUNT(*) AS below FROM rating WHERE source = 'imdb' AND score < ?",
-      [score],
-    );
+  return { titles, offers };
+};
 
-    const total = Number(totals[0]?.total ?? 0);
-    const lower = Number(below[0]?.below ?? 0);
+export const getImdbStats = async (score: number): Promise<ImdbStats> => {
+  const db = getDb();
+  const bucket = sql<number>`cast(${rating.score} as integer)`;
 
-    return {
-      total,
-      percentile: total > 0 ? Math.round((lower / total) * 100) : 0,
-      histogram,
-    } satisfies ImdbStats;
-  });
+  const histogram = await db
+    .select({ bucket: bucket.as("bucket"), count: count() })
+    .from(rating)
+    .where(eq(rating.source, "imdb"))
+    .groupBy(bucket)
+    .orderBy(bucket);
+
+  const totals = await db
+    .select({ total: count() })
+    .from(rating)
+    .where(eq(rating.source, "imdb"));
+
+  const below = await db
+    .select({ below: count() })
+    .from(rating)
+    .where(and(eq(rating.source, "imdb"), sql`${rating.score} < ${score}`));
+
+  const total = Number(totals[0]?.total ?? 0);
+  const lower = Number(below[0]?.below ?? 0);
+
+  return {
+    total,
+    percentile: total > 0 ? Math.round((lower / total) * 100) : 0,
+    histogram,
+  } satisfies ImdbStats;
+};

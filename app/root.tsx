@@ -22,7 +22,6 @@ import {
   emailVerificationRequired,
 } from "~/server/auth.server";
 import { cached } from "~/server/cache.server";
-import { runQuery } from "~/server/effect.server";
 import { listProviders } from "~/server/queries.server";
 
 import type { Route } from "./+types/root";
@@ -31,9 +30,7 @@ import "./app.css";
 export async function loader({ request }: Route.LoaderArgs) {
   const country = countryFromRequest(request);
   const [providersResult, sessionResult] = await Promise.allSettled([
-    cached(`providers:${country}`, 5 * 60_000, () =>
-      runQuery(listProviders(country)),
-    ),
+    cached(`providers:${country}`, 5 * 60_000, () => listProviders(country)),
     auth.api.getSession({ headers: request.headers }),
   ]);
 

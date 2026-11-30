@@ -1,6 +1,5 @@
 import { countryFromRequest } from "~/lib/country.server";
 import { cached } from "~/server/cache.server";
-import { runQuery } from "~/server/effect.server";
 import { getTitlesByIds, getTitlesWithOffers } from "~/server/extras.server";
 import type { Route } from "./+types/api.titles";
 
@@ -17,7 +16,7 @@ export async function loader({ request }: Route.LoaderArgs) {
         ? await cached(
             `library:offers:${country}:${ids.join(",")}`,
             60_000,
-            () => runQuery(getTitlesWithOffers(country, ids)),
+            () => getTitlesWithOffers(country, ids),
           )
         : { titles: [], offers: {} };
     return Response.json(result);
@@ -26,7 +25,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   const titles =
     ids.length > 0
       ? await cached(`library:titles:${ids.join(",")}`, 60_000, () =>
-          runQuery(getTitlesByIds(ids)),
+          getTitlesByIds(ids),
         )
       : [];
 

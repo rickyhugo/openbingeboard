@@ -1,5 +1,18 @@
-import { Effect } from "effect";
-import { SqlClient, Statement } from "effect/sql";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  exists,
+  inArray,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
+import { getDb } from "~/db/client.server";
+import { genre, offer, provider, rating, title, titleGenre } from "~/db/schema";
 import { PAGE_SIZE, type Filters } from "~/lib/filters";
 
 export interface OfferRow {
@@ -87,26 +100,32 @@ const ftsQuery = (input: string) =>
     .map((token) => `"${token.replace(/"/g, "")}"*`)
     .join(" ");
 
-const titleFields = Statement.literal(`
-  t.id, t.kind, t.name, t.year, t.poster_path AS "posterPath",
-  t.popularity, t.tmdb_vote AS "tmdbVote", imdb.score AS "imdbScore", rt.score AS "rtScore"
-`);
+const imdb = alias(rating, "imdb");
+const rt = alias(rating, "rt");
 
-const titleRatingJoins = Statement.literal(`
-  LEFT JOIN rating imdb ON imdb.title_id = t.id AND imdb.source = 'imdb'
-  LEFT JOIN rating rt ON rt.title_id = t.id AND rt.source = 'rt'
-`);
+const titleFields = {
+  id: title.id,
+  kind: title.kind,
+  name: title.name,
+  year: title.year,
+  posterPath: title.posterPath,
+  popularity: title.popularity,
+  tmdbVote: title.tmdbVote,
+  imdbScore: imdb.score,
+  rtScore: rt.score,
+};
 
-const offerFields = Statement.literal(`
-  o.title_id AS "titleId", o.provider_id AS "providerId",
-  p.name AS "providerName", o.monetization, o.link
-`);
+const offerFields = {
+  titleId: offer.titleId,
+  providerId: offer.providerId,
+  providerName: provider.name,
+  monetization: offer.monetization,
+  link: offer.link,
+};
 
-const offerOrder = Statement.literal(`
-  ORDER BY CASE o.monetization
-    WHEN 'flatrate' THEN 0 WHEN 'free' THEN 1 WHEN 'ads' THEN 2
-    WHEN 'rent' THEN 3 ELSE 4 END, p.display_priority
-`);
+const offerOrder = sql`case ${offer.monetization}
+  when 'flatrate' then 0 when 'free' then 1 when 'ads' then 2
+  when 'rent' then 3 else 4 end, ${provider.displayPriority}`;
 
 export interface ReferenceTitle {
   id: string;
@@ -117,251 +136,314 @@ export interface ReferenceTitle {
 
 // Resolve the title a prompt compares against. An exact name wins; otherwise
 // fall back to the full-text index.
-export const findTitleByPhrase = (phrase: string) =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const trimmed = phrase.trim();
-    if (!trimmed) return null;
+export const findTitleByPhrase = async (
+  phrase: string,
+): Promise<ReferenceTitle | null> => {
+  const trimmed = phrase.trim();
+  if (!trimmed) return null;
 
-    const exact = yield* sql<ReferenceTitle>`
-      SELECT id, name, year, kind
-      FROM title
-      WHERE lower(name) = lower(${trimmed})
-         OR lower(original_name) = lower(${trimmed})
-      ORDER BY popularity DESC
-      LIMIT 1
-    `;
-    if (exact.length > 0) return exact[0];
+  const db = getDb();
+  const exact = await db
+    .select({
+      id: title.id,
+      name: title.name,
+      year: title.year,
+      kind: title.kind,
+    })
+    .from(title)
+    .where(
+      or(
+        sql`lower(${title.name}) = lower(${trimmed})`,
+        sql`lower(${title.originalName}) = lower(${trimmed})`,
+      ),
+    )
+    .orderBy(desc(title.popularity))
+    .limit(1);
+  if (exact.length > 0) return exact[0];
 
-    const searchable = trimmed.replace(/[^\p{L}\p{N}\s]/gu, " ").trim();
-    const fts = ftsQuery(searchable);
-    if (!fts) return null;
+  const searchable = trimmed.replace(/[^\p{L}\p{N}\s]/gu, " ").trim();
+  const fts = ftsQuery(searchable);
+  if (!fts) return null;
 
-    const matches = yield* sql<ReferenceTitle>`
-      SELECT t.id, t.name, t.year, t.kind
-      FROM title_fts
-      JOIN title t ON t.id = title_fts.title_id
-      WHERE title_fts MATCH ${fts}
-      ORDER BY bm25(title_fts)
-      LIMIT 1
-    `;
+  // title_fts is a virtual table Drizzle cannot model, so it stays raw.
+  const matches = await db.all<ReferenceTitle>(sql`
+    SELECT t.id, t.name, t.year, t.kind
+    FROM title_fts
+    JOIN title t ON t.id = title_fts.title_id
+    WHERE title_fts MATCH ${fts}
+    ORDER BY bm25(title_fts)
+    LIMIT 1
+  `);
 
-    return matches[0] ?? null;
-  });
+  return matches[0] ?? null;
+};
 
-export const listTitles = (region: string, filters: Filters) =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
+export const listTitles = async (
+  region: string,
+  filters: Filters,
+): Promise<TitlePage> => {
+  const db = getDb();
 
-    const conditions = [
-      sql`EXISTS (
-        SELECT 1 FROM offer o
-        WHERE o.title_id = t.id
-          AND o.region = ${region}
-          ${filters.providers.length > 0 ? sql`AND o.provider_id IN ${sql.in(filters.providers)}` : sql``}
-          ${filters.monetization !== "all" ? sql`AND o.monetization = ${filters.monetization}` : sql``}
-      )`,
-    ];
+  const offerConditions: SQL[] = [
+    eq(offer.titleId, title.id),
+    eq(offer.region, region),
+  ];
+  if (filters.providers.length > 0) {
+    offerConditions.push(inArray(offer.providerId, filters.providers));
+  }
+  if (filters.monetization !== "all") {
+    offerConditions.push(eq(offer.monetization, filters.monetization));
+  }
 
-    if (filters.q) {
-      // A query token that names a genre filters by that genre instead of
-      // flooding the text index with it ("action", "comedy", ...).
-      const tokens = filters.q
-        .trim()
-        .toLowerCase()
-        .split(/\s+/)
-        .filter(Boolean);
-      const genres = yield* sql<{ id: number; name: string }>`
-        SELECT id, name FROM genre
-      `;
-      const matched = genres.filter((genre) =>
-        tokens.includes(genre.name.toLowerCase()),
-      );
+  const conditions: SQL[] = [
+    exists(
+      db
+        .select({ one: sql`1` })
+        .from(offer)
+        .where(and(...offerConditions)),
+    ),
+  ];
 
-      if (matched.length > 0) {
-        conditions.push(
-          sql`t.id IN (
-            SELECT title_id FROM title_genre
-            WHERE genre_id IN ${sql.in(matched.map((genre) => genre.id))}
-          )`,
-        );
-      }
+  if (filters.q) {
+    // A query token that names a genre filters by that genre instead of
+    // flooding the text index with it ("action", "comedy", ...).
+    const tokens = filters.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const genres = await db
+      .select({ id: genre.id, name: genre.name })
+      .from(genre);
+    const matched = genres.filter((item) =>
+      tokens.includes(item.name.toLowerCase()),
+    );
 
-      const noise = new Set([
-        ...matched.map((genre) => genre.name.toLowerCase()),
-        ...STOP_WORDS,
-      ]);
-      const searchTokens = tokens.filter((token) => !noise.has(token));
-
-      if (searchTokens.length > 0) {
-        conditions.push(
-          sql`t.id IN (
-            SELECT title_id FROM title_fts
-            WHERE title_fts MATCH ${ftsQuery(searchTokens.join(" "))}
-          )`,
-        );
-      }
-    }
-
-    if (filters.kind !== "all") {
-      conditions.push(sql`t.kind = ${filters.kind}`);
-    }
-
-    if (filters.genre !== null) {
+    if (matched.length > 0) {
       conditions.push(
-        sql`EXISTS (
-          SELECT 1 FROM title_genre tg
-          WHERE tg.title_id = t.id AND tg.genre_id = ${filters.genre}
+        inArray(
+          title.id,
+          db
+            .select({ titleId: titleGenre.titleId })
+            .from(titleGenre)
+            .where(
+              inArray(
+                titleGenre.genreId,
+                matched.map((item) => item.id),
+              ),
+            ),
+        ),
+      );
+    }
+
+    const noise = new Set([
+      ...matched.map((item) => item.name.toLowerCase()),
+      ...STOP_WORDS,
+    ]);
+    const searchTokens = tokens.filter((token) => !noise.has(token));
+
+    if (searchTokens.length > 0) {
+      conditions.push(
+        sql`${title.id} in (
+          select title_id from title_fts
+          where title_fts match ${ftsQuery(searchTokens.join(" "))}
         )`,
       );
     }
+  }
 
-    if (filters.year.from !== null) {
-      conditions.push(sql`t.year >= ${filters.year.from}`);
-    }
+  if (filters.kind !== "all") {
+    conditions.push(eq(title.kind, filters.kind));
+  }
 
-    if (filters.year.to !== null) {
-      conditions.push(sql`t.year <= ${filters.year.to}`);
-    }
+  if (filters.genre !== null) {
+    conditions.push(
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(titleGenre)
+          .where(
+            and(
+              eq(titleGenre.titleId, title.id),
+              eq(titleGenre.genreId, filters.genre),
+            ),
+          ),
+      ),
+    );
+  }
 
-    if (filters.minRating > 0) {
-      conditions.push(
-        sql`EXISTS (
-          SELECT 1 FROM rating r
-          WHERE r.title_id = t.id
-            AND r.source = 'imdb'
-            AND r.score >= ${filters.minRating}
-        )`,
-      );
-    }
+  if (filters.year.from !== null) {
+    conditions.push(sql`${title.year} >= ${filters.year.from}`);
+  }
 
-    if (filters.maxRating !== null) {
-      conditions.push(
-        sql`EXISTS (
-          SELECT 1 FROM rating r
-          WHERE r.title_id = t.id
-            AND r.source = 'imdb'
-            AND r.score <= ${filters.maxRating}
-        )`,
-      );
-    }
+  if (filters.year.to !== null) {
+    conditions.push(sql`${title.year} <= ${filters.year.to}`);
+  }
 
-    const where = sql.and(conditions);
-    const offset = (filters.page - 1) * PAGE_SIZE;
-    const orderBy = {
-      rating: sql`COALESCE(imdb.score, 0) DESC, t.popularity DESC`,
-      year: sql`t.year DESC, t.popularity DESC`,
-      popularity: sql`t.popularity DESC`,
-      title: sql`t.name COLLATE NOCASE ASC`,
-    }[filters.sort];
+  if (filters.minRating > 0) {
+    conditions.push(
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(rating)
+          .where(
+            and(
+              eq(rating.titleId, title.id),
+              eq(rating.source, "imdb"),
+              sql`${rating.score} >= ${filters.minRating}`,
+            ),
+          ),
+      ),
+    );
+  }
 
-    const titles = yield* sql<TitleRow>`
-      SELECT ${titleFields}
-      FROM title t
-      ${titleRatingJoins}
-      WHERE ${where}
-      ORDER BY ${orderBy}
-      LIMIT ${PAGE_SIZE}
-      OFFSET ${offset}
-    `;
+  if (filters.maxRating !== null) {
+    conditions.push(
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(rating)
+          .where(
+            and(
+              eq(rating.titleId, title.id),
+              eq(rating.source, "imdb"),
+              sql`${rating.score} <= ${filters.maxRating}`,
+            ),
+          ),
+      ),
+    );
+  }
 
-    const counted = yield* sql<{ total: number }>`
-      SELECT COUNT(*) AS total
-      FROM title t
-      WHERE ${where}
-    `;
+  const where = and(...conditions);
+  const offset = (filters.page - 1) * PAGE_SIZE;
+  const orderBy: SQL[] = {
+    rating: [sql`coalesce(${imdb.score}, 0) desc`, desc(title.popularity)],
+    year: [desc(title.year), desc(title.popularity)],
+    popularity: [desc(title.popularity)],
+    title: [sql`${title.name} collate nocase asc`],
+  }[filters.sort];
 
-    const total = Number(counted[0]?.total ?? 0);
-    const offers: Record<string, OfferRow[]> = {};
+  const titles = await db
+    .select(titleFields)
+    .from(title)
+    .leftJoin(imdb, and(eq(imdb.titleId, title.id), eq(imdb.source, "imdb")))
+    .leftJoin(rt, and(eq(rt.titleId, title.id), eq(rt.source, "rt")))
+    .where(where)
+    .orderBy(...orderBy)
+    .limit(PAGE_SIZE)
+    .offset(offset);
 
-    if (titles.length > 0) {
-      const rows = yield* sql<OfferRow>`
-        SELECT ${offerFields}
-        FROM offer o
-        JOIN provider p ON p.id = o.provider_id
-        WHERE o.region = ${region}
-          AND o.title_id IN ${sql.in(titles.map((title) => title.id))}
-        ${offerOrder}
-      `;
+  const counted = await db.select({ total: count() }).from(title).where(where);
 
-      for (const row of rows) (offers[row.titleId] ??= []).push(row);
-    }
+  const total = Number(counted[0]?.total ?? 0);
+  const offers: Record<string, OfferRow[]> = {};
 
-    return {
-      titles,
-      offers,
-      total,
-      pageCount: Math.max(1, Math.ceil(total / PAGE_SIZE)),
-    } satisfies TitlePage;
-  });
-
-export const listProviders = (region: string) =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-
-    return yield* sql<ProviderRow>`
-      SELECT p.id, p.name, p.logo_path AS "logoPath"
-      FROM provider p
-      WHERE EXISTS (
-        SELECT 1 FROM offer o
-        WHERE o.provider_id = p.id
-          AND o.region = ${region}
+  if (titles.length > 0) {
+    const rows = await db
+      .select(offerFields)
+      .from(offer)
+      .innerJoin(provider, eq(provider.id, offer.providerId))
+      .where(
+        and(
+          eq(offer.region, region),
+          inArray(
+            offer.titleId,
+            titles.map((row) => row.id),
+          ),
+        ),
       )
-      ORDER BY p.name COLLATE NOCASE
-    `;
-  });
+      .orderBy(offerOrder);
 
-export const getTitle = (region: string, id: string) =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
+    for (const row of rows) (offers[row.titleId] ??= []).push(row);
+  }
 
-    const rows = yield* sql<Omit<TitleDetail, "genres" | "ratings" | "offers">>`
-      SELECT ${titleFields},
-        t.imdb_id AS "imdbId", t.original_name AS "originalName",
-        t.overview, t.runtime
-      FROM title t
-      ${titleRatingJoins}
-      WHERE t.id = ${id}
-      LIMIT 1
-    `;
+  return {
+    titles,
+    offers,
+    total,
+    pageCount: Math.max(1, Math.ceil(total / PAGE_SIZE)),
+  } satisfies TitlePage;
+};
 
-    const title = rows[0];
-    if (!title) return null;
+export const listProviders = async (region: string): Promise<ProviderRow[]> => {
+  const db = getDb();
 
-    const ratings = yield* sql<RatingRow>`
-      SELECT source, score, scale, votes, url
-      FROM rating
-      WHERE title_id = ${id}
-      ORDER BY
-        CASE source
-          WHEN 'imdb' THEN 0
-          WHEN 'rt' THEN 1
-          WHEN 'metacritic' THEN 2
-          ELSE 3
-        END
-    `;
+  return db
+    .select({
+      id: provider.id,
+      name: provider.name,
+      logoPath: provider.logoPath,
+    })
+    .from(provider)
+    .where(
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(offer)
+          .where(
+            and(eq(offer.providerId, provider.id), eq(offer.region, region)),
+          ),
+      ),
+    )
+    .orderBy(sql`${provider.name} collate nocase`);
+};
 
-    const genres = yield* sql<{ name: string }>`
-      SELECT g.name
-      FROM title_genre tg
-      JOIN genre g ON g.id = tg.genre_id
-      WHERE tg.title_id = ${id}
-      ORDER BY g.name
-    `;
+export const getTitle = async (
+  region: string,
+  id: string,
+): Promise<TitleDetail | null> => {
+  const db = getDb();
 
-    const offers = yield* sql<OfferRow>`
-      SELECT ${offerFields}
-      FROM offer o
-      JOIN provider p ON p.id = o.provider_id
-      WHERE o.region = ${region}
-        AND o.title_id = ${id}
-      ${offerOrder}
-    `;
+  const rows = await db
+    .select({
+      ...titleFields,
+      imdbId: title.imdbId,
+      originalName: title.originalName,
+      overview: title.overview,
+      runtime: title.runtime,
+    })
+    .from(title)
+    .leftJoin(imdb, and(eq(imdb.titleId, title.id), eq(imdb.source, "imdb")))
+    .leftJoin(rt, and(eq(rt.titleId, title.id), eq(rt.source, "rt")))
+    .where(eq(title.id, id))
+    .limit(1);
 
-    return {
-      ...title,
-      genres: genres.map((genre) => genre.name),
-      ratings,
-      offers,
-    } satisfies TitleDetail;
-  });
+  const found = rows[0];
+  if (!found) return null;
+
+  const ratings = await db
+    .select({
+      source: rating.source,
+      score: rating.score,
+      scale: rating.scale,
+      votes: rating.votes,
+      url: rating.url,
+    })
+    .from(rating)
+    .where(eq(rating.titleId, id))
+    .orderBy(
+      sql`case ${rating.source}
+        when 'imdb' then 0
+        when 'rt' then 1
+        when 'metacritic' then 2
+        else 3
+      end`,
+    );
+
+  const genres = await db
+    .select({ name: genre.name })
+    .from(titleGenre)
+    .innerJoin(genre, eq(genre.id, titleGenre.genreId))
+    .where(eq(titleGenre.titleId, id))
+    .orderBy(asc(genre.name));
+
+  const offers = await db
+    .select(offerFields)
+    .from(offer)
+    .innerJoin(provider, eq(provider.id, offer.providerId))
+    .where(and(eq(offer.region, region), eq(offer.titleId, id)))
+    .orderBy(offerOrder);
+
+  return {
+    ...found,
+    genres: genres.map((item) => item.name),
+    ratings,
+    offers,
+  } satisfies TitleDetail;
+};

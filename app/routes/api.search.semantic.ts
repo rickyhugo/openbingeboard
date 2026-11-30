@@ -1,6 +1,5 @@
 import { countryFromRequest } from "~/lib/country.server";
 import { EMBEDDING_MODEL, EMBEDDING_MODEL_KEY } from "~/lib/ai/embedding";
-import { runQuery } from "~/server/effect.server";
 import { searchSemanticTitles } from "~/server/semantic.server";
 import type { Route } from "./+types/api.search.semantic";
 
@@ -78,8 +77,11 @@ export async function action({ request }: Route.ActionArgs) {
       ].slice(0, 20)
     : [];
 
-  const result = await runQuery(
-    searchSemanticTitles(countryFromRequest(request), services, vector, {
+  const result = await searchSemanticTitles(
+    countryFromRequest(request),
+    services,
+    vector,
+    {
       kind:
         body.kind === "movie" || body.kind === "series" ? body.kind : undefined,
       limit: 18,
@@ -100,7 +102,7 @@ export async function action({ request }: Route.ActionArgs) {
         typeof body.reference === "string"
           ? body.reference.trim().slice(0, 120) || null
           : null,
-    }),
+    },
   );
 
   return Response.json(result);
