@@ -3,7 +3,8 @@ import { ArrowLeft, ArrowUpRight } from "@phosphor-icons/react/dist/ssr";
 import { StickyBreadcrumbs } from "~/components/breadcrumbs";
 import { Badge } from "~/components/ui/badge";
 import { buttonVariants } from "~/components/ui/button";
-import { ScorePopover } from "~/components/score-popover";
+import { RatingBadge } from "~/components/rating-badge";
+import { TitleScores } from "~/components/title-scores";
 import { TitleActions } from "~/components/title-actions";
 import { TitleOffers } from "~/components/title-offers";
 import { countryFromRequest } from "~/lib/country.server";
@@ -138,10 +139,11 @@ export default function Title({ loaderData }: Route.ComponentProps) {
 
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   {title.ratings.map((rating) => (
-                    <ScorePopover
+                    <RatingBadge
                       key={rating.source}
-                      rating={rating}
-                      stats={stats}
+                      source={rating.source}
+                      score={rating.score}
+                      scale={rating.scale}
                     />
                   ))}
                 </div>
@@ -212,6 +214,10 @@ export default function Title({ loaderData }: Route.ComponentProps) {
           ) : (
             <TitleOffers offers={title.offers} />
           )}
+        </section>
+
+        <section className="mx-auto max-w-7xl border-t border-border/70 px-4 py-8 md:py-10">
+          <TitleScores ratings={title.ratings} stats={stats} />
         </section>
       </div>
     </main>
