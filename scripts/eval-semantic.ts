@@ -190,7 +190,9 @@ for (const testCase of CASES) {
       dim: EMBEDDING_MODEL.dim,
       kind: testCase.kind ?? constraints.kind,
       minRating: constraints.minRating,
-      decade: constraints.decade,
+      yearFrom: constraints.decade ?? undefined,
+      yearTo:
+        constraints.decade !== undefined ? constraints.decade + 9 : undefined,
       reference: constraints.reference,
       services: [],
     }),
