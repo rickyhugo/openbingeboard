@@ -1,3 +1,4 @@
+import { EyeSlash } from "@phosphor-icons/react/dist/ssr";
 import { cn } from "cn";
 import { ProviderChip } from "~/components/provider-chip";
 import { useProfile } from "~/components/profile-provider";
@@ -42,16 +43,26 @@ export function TitleOffers({ offers }: { offers: readonly OfferRow[] }) {
 
                   const content = (
                     <>
-                      <div className="min-w-0 flex-1">
+                      <div className="flex min-w-0 flex-1 items-center gap-1.5">
                         <ProviderChip
                           name={offer.providerName}
                           monetization={offer.monetization}
                           className={dim ? "opacity-60" : undefined}
                         />
                         {dim ? (
-                          <p className="mt-1 font-mono text-[9px] tracking-wider text-muted-foreground uppercase">
-                            Not in your services
-                          </p>
+                          <span
+                            className="shrink-0 text-muted-foreground/70"
+                            title="Not in your services"
+                          >
+                            <EyeSlash
+                              weight="bold"
+                              className="size-3.5"
+                              aria-hidden="true"
+                            />
+                            <span className="sr-only">
+                              Not in your services
+                            </span>
+                          </span>
                         ) : null}
                       </div>
                       {offer.link ? (
