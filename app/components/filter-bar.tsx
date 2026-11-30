@@ -19,6 +19,12 @@ import { Button, buttonVariants } from "~/components/ui/button";
 import { ProviderLogo } from "~/components/provider-logo";
 import { Input } from "~/components/ui/input";
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "~/components/ui/tooltip";
+import {
   NativeSelect,
   NativeSelectOption,
 } from "~/components/ui/native-select";
@@ -232,27 +238,35 @@ export function FilterBar({
             ))}
           </div>
 
-          <Button
-            type="button"
-            variant="outline"
-            size="default"
-            className="hidden px-2 sm:inline-flex sm:px-2.5"
-            disabled={!hydrated || myServices.length === 0}
-            title={
-              myServices.length === 0
-                ? "Choose services first"
-                : "Show only the services you checked"
-            }
-            aria-pressed={myServicesActive}
-            onClick={() =>
-              apply({
-                providers: myServicesActive ? [] : myServices,
-              })
-            }
-          >
-            <Checks weight="bold" />
-            My services
-          </Button>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger
+                render={<span className="hidden sm:inline-flex" />}
+              >
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="default"
+                  className="px-2 sm:px-2.5"
+                  disabled={!hydrated || myServices.length === 0}
+                  aria-pressed={myServicesActive}
+                  onClick={() =>
+                    apply({
+                      providers: myServicesActive ? [] : myServices,
+                    })
+                  }
+                >
+                  <Checks weight="bold" />
+                  My services
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>
+                {myServices.length === 0
+                  ? "Choose services first"
+                  : "Show only the services you checked"}
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
 
           <Popover open={servicesOpen} onOpenChange={setServicesOpen}>
             <PopoverTrigger
