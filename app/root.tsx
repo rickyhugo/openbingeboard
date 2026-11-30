@@ -13,7 +13,7 @@ import { AppSidebar } from "~/components/app-sidebar";
 import { ProfileProvider } from "~/components/profile-provider";
 import { buttonVariants } from "~/components/ui/button";
 import { SidebarProvider, SidebarTrigger } from "~/components/ui/sidebar";
-import { BrandMark } from "~/components/brand";
+import { Brand } from "~/components/brand";
 import { countryFromRequest } from "~/lib/country.server";
 import { themeFromRequest } from "~/lib/theme.server";
 import {
@@ -127,14 +127,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
               >
                 <header className="sticky top-0 z-40 flex h-10 shrink-0 items-center border-b border-border/80 bg-card/80 px-3 backdrop-blur-xl md:h-16 md:px-4">
                   <SidebarTrigger />
-                  <Link
-                    to="/"
-                    aria-label="OpenBingeBoard home"
-                    title="Home"
-                    className="ml-auto flex items-center transition-colors hover:text-muted-foreground"
-                  >
-                    <BrandMark className="size-[18px]" />
-                  </Link>
+                  <Brand
+                    className="ml-2 min-w-0 sm:ml-3"
+                    wordmarkClassName="hidden sm:inline"
+                  />
                 </header>
 
                 <div

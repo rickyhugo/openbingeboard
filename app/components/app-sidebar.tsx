@@ -12,7 +12,6 @@ import {
 import { Button, buttonVariants } from "~/components/ui/button";
 import { authClient } from "~/lib/auth-client";
 import { cn } from "cn";
-import { Brand } from "~/components/brand";
 import { CountrySelect } from "~/components/country-select";
 import { ThemeToggle } from "~/components/theme-toggle";
 import type { Theme } from "~/lib/theme";
@@ -23,7 +22,6 @@ import {
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
-  SidebarHeader,
   SidebarMenu,
   SidebarMenuBadge,
   SidebarMenuButton,
@@ -88,10 +86,6 @@ export function AppSidebar({
 
   return (
     <Sidebar collapsible="offcanvas" variant="inset">
-      <SidebarHeader className="px-4 pt-5 pb-2">
-        <Brand />
-      </SidebarHeader>
-
       <SidebarContent className="px-2">
         <SidebarGroup className="p-2">
           <SidebarGroupLabel>Region</SidebarGroupLabel>
