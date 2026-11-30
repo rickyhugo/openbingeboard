@@ -1,10 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { Link, useLocation } from "react-router";
-import {
-  ArrowLeft,
-  ArrowRight,
-  MagnifyingGlass,
-} from "@phosphor-icons/react/dist/ssr";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useNavigation } from "react-router";
+import { ArrowLeft, MagnifyingGlass } from "@phosphor-icons/react/dist/ssr";
 import { cn } from "cn";
 import { FilterBar, type SearchStatus } from "~/components/filter-bar";
 import { TitleCard } from "~/components/title-card";
@@ -17,6 +13,7 @@ import { countryName } from "~/lib/countries";
 import {
   clearFilters,
   hasActiveFilters,
+  MAX_LOADED_PAGES,
   parseFilters,
   toSearchParams,
   yearRangeActive,
@@ -44,6 +41,7 @@ interface SemanticResult {
 }
 
 const TITLE = "Where to stream movies and series · OpenBingeBoard";
+const COUNT = new Intl.NumberFormat("en-US");
 const GRID =
   "grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6";
 
@@ -76,8 +74,8 @@ export async function loader({ request }: Route.LoaderArgs) {
   return { filters, country, providers, genres, result };
 }
 
-function pageHref(filters: Filters, page: number) {
-  const query = toSearchParams(filters, { page }).toString();
+function catalogHref(filters: Filters, patch: Partial<Filters> = {}) {
+  const query = toSearchParams(filters, patch).toString();
   return query ? "/?" + query : "/";
 }
 
@@ -88,14 +86,32 @@ export default function Home({ loaderData }: Route.ComponentProps) {
   const cleared = toSearchParams(clearFilters(filters)).toString();
   const clearFiltersHref = cleared ? "/?" + cleared : "/";
   const location = useLocation();
+  const navigate = useNavigate();
+  const navigation = useNavigation();
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const sentinelRef = useRef<HTMLDivElement>(null);
 
   // The results grid scrolls an inner container, so <ScrollRestoration>'s
-  // window-level restore does not cover it. Restore by exact list URL.
-  const scrollKey = "grid:" + location.pathname + location.search;
+  // window-level restore does not cover it. Restore by exact list signature:
+  // country plus the search without the cumulative depth, because loading
+  // more rows is still the same list.
+  const restoreParams = new URLSearchParams(location.search);
+  restoreParams.delete("loaded");
+  const restoreQuery = restoreParams.toString();
+  const scrollKey =
+    "grid:" +
+    country +
+    ":" +
+    location.pathname +
+    (restoreQuery ? "?" + restoreQuery : "");
+  const loadedRef = useRef(result.loaded);
   useEffect(() => {
     const el = scrollerRef.current;
     if (!el) return;
+    const previousLoaded = loadedRef.current;
+    loadedRef.current = result.loaded;
+    // Appended rows must not move the viewport.
+    if (result.loaded > previousLoaded) return;
     const saved = sessionStorage.getItem(scrollKey);
     // A saved offset means a return visit; otherwise this is a fresh
     // navigation (pagination, filters, search), so start at the top.
@@ -111,7 +127,20 @@ export default function Home({ loaderData }: Route.ComponentProps) {
       }
     };
     requestAnimationFrame(tick);
-  }, [scrollKey]);
+  }, [scrollKey, result.loaded]);
+
+  // A region switch replaces the rows without changing the URL, so drop the
+  // cumulative depth unless this is already the first page.
+  const countryRef = useRef(country);
+  useEffect(() => {
+    if (countryRef.current === country) return;
+    countryRef.current = country;
+    if (filters.loaded === undefined && filters.page <= 1) return;
+    navigate(catalogHref(filters, { page: 1 }), {
+      replace: true,
+      preventScrollReset: true,
+    });
+  }, [country, filters, navigate]);
 
   const q = new URLSearchParams(location.search).get("q")?.trim() ?? "";
   const constraints = parseQueryConstraints(q);
@@ -210,13 +239,43 @@ export default function Home({ loaderData }: Route.ComponentProps) {
 
   const titles = enhanced ? enhanced.titles : result.titles;
   const offers = enhanced ? enhanced.offers : result.offers;
-  const atStart = filters.page <= 1;
-  const atEnd = filters.page >= result.pageCount;
-  const prevHref = pageHref(filters, Math.max(1, filters.page - 1));
-  const nextHref = pageHref(
-    filters,
-    Math.min(result.pageCount, filters.page + 1),
-  );
+  const loaded = result.loaded;
+  const canLoadMore =
+    !enhanced && loaded < result.pageCount && loaded < MAX_LOADED_PAGES;
+  const requestedLoaded = useRef<number | null>(null);
+
+  // One load per list signature and depth, even when several observer
+  // callbacks land before the navigation commits.
+  useEffect(() => {
+    requestedLoaded.current = null;
+  }, [scrollKey, loaded]);
+
+  const loadMore = useCallback(() => {
+    if (!canLoadMore || requestedLoaded.current === loaded) return;
+    requestedLoaded.current = loaded;
+    navigate(catalogHref(filters, { page: 1, loaded: loaded + 1 }), {
+      preventScrollReset: true,
+    });
+  }, [canLoadMore, filters, loaded, navigate]);
+
+  // The grid scrolls its own container, so the observer root is that container
+  // rather than the viewport. 600px of lead time starts the next page before
+  // the end of the list is on screen.
+  useEffect(() => {
+    if (!canLoadMore || navigation.state !== "idle") return;
+    const root = scrollerRef.current;
+    const target = sentinelRef.current;
+    if (!root || !target) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) loadMore();
+      },
+      { root, rootMargin: "600px 0px" },
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [canLoadMore, loadMore, navigation.state]);
 
   return (
     <main className="flex min-h-0 flex-1 flex-col">
@@ -289,36 +348,64 @@ export default function Home({ loaderData }: Route.ComponentProps) {
               ))}
             </div>
           )}
+          {canLoadMore && (
+            <div ref={sentinelRef} aria-hidden="true" className="h-px" />
+          )}
         </section>
       </div>
 
-      {result.pageCount > 1 && !enhanced && (
-        <nav className="flex shrink-0 items-center justify-between gap-3 border-t border-border/70 px-4 py-3">
-          <Link
-            to={prevHref}
-            aria-disabled={atStart}
-            className={cn(
-              buttonVariants({ variant: "outline", size: "sm" }),
-              atStart && "pointer-events-none opacity-40",
-            )}
+      {!enhanced && result.titles.length > 0 && (
+        <nav
+          aria-label="Catalog pagination"
+          className="flex shrink-0 items-center gap-3 border-t border-border/70 px-4 py-3"
+        >
+          <noscript>
+            {loaded > 1 ? (
+              <a
+                href={catalogHref(filters, { page: loaded - 1 })}
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+              >
+                <ArrowLeft weight="bold" />
+                Previous
+              </a>
+            ) : null}
+          </noscript>
+          <p
+            role="status"
+            aria-live="polite"
+            className="text-[11px] text-muted-foreground"
           >
-            <ArrowLeft weight="bold" />
-            Previous
-          </Link>
-          <span className="text-[11px] text-muted-foreground">
-            Page {filters.page} of {result.pageCount}
+            Showing {COUNT.format(result.titles.length)} of{" "}
+            {COUNT.format(result.total)}
+          </p>
+          <span className="ml-auto inline-flex h-7 items-center">
+            {canLoadMore ? (
+              <a
+                href={catalogHref(filters, { page: loaded + 1 })}
+                onClick={(event) => {
+                  if (
+                    event.defaultPrevented ||
+                    event.button !== 0 ||
+                    event.metaKey ||
+                    event.ctrlKey ||
+                    event.shiftKey ||
+                    event.altKey
+                  ) {
+                    return;
+                  }
+                  event.preventDefault();
+                  loadMore();
+                }}
+                className={buttonVariants({ variant: "default", size: "sm" })}
+              >
+                Load more
+              </a>
+            ) : loaded >= result.pageCount ? (
+              <span className="text-[11px] text-muted-foreground">
+                End of results
+              </span>
+            ) : null}
           </span>
-          <Link
-            to={nextHref}
-            aria-disabled={atEnd}
-            className={cn(
-              buttonVariants({ variant: "default", size: "sm" }),
-              atEnd && "pointer-events-none opacity-40",
-            )}
-          >
-            Next
-            <ArrowRight weight="bold" />
-          </Link>
         </nav>
       )}
     </main>

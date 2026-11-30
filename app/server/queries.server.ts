@@ -66,6 +66,9 @@ export interface TitlePage {
   offers: Record<string, OfferRow[]>;
   total: number;
   pageCount: number;
+  // Effective cumulative depth. A classic ?page=N URL loads one page but
+  // reports N so the footer can continue from that page.
+  loaded: number;
 }
 
 const STOP_WORDS = new Set([
@@ -126,6 +129,9 @@ const offerFields = {
   monetization: offer.monetization,
   link: offer.link,
 };
+
+// 90 leaves room for the region and other bound values under D1's limit.
+const OFFER_ID_CHUNK = 90;
 
 const offerOrder = sql`case ${offer.monetization}
   when 'flatrate' then 0 when 'free' then 1 when 'ads' then 2
@@ -327,14 +333,22 @@ export const listTitles = async (
   }
 
   const where = and(...conditions);
-  const offset = (filters.page - 1) * PAGE_SIZE;
+  const loaded = filters.loaded ?? 1;
+  const cumulative = loaded > 1;
+  const offset = cumulative ? 0 : (filters.page - 1) * PAGE_SIZE;
+  const limit = cumulative ? PAGE_SIZE * loaded : PAGE_SIZE;
+  // desc(title.id) breaks ties so offset pages stay stable across requests.
   const orderBy: SQL[] = filters.comingSoon
-    ? [sql`${title.releaseDate} asc`, desc(title.popularity)]
+    ? [sql`${title.releaseDate} asc`, desc(title.popularity), desc(title.id)]
     : {
-        rating: [sql`coalesce(${imdb.score}, 0) desc`, desc(title.popularity)],
-        year: [desc(title.year), desc(title.popularity)],
-        popularity: [desc(title.popularity)],
-        title: [sql`${title.name} collate nocase asc`],
+        rating: [
+          sql`coalesce(${imdb.score}, 0) desc`,
+          desc(title.popularity),
+          desc(title.id),
+        ],
+        year: [desc(title.year), desc(title.popularity), desc(title.id)],
+        popularity: [desc(title.popularity), desc(title.id)],
+        title: [sql`${title.name} collate nocase asc`, desc(title.id)],
       }[filters.sort];
 
   const titles = await db
@@ -344,7 +358,7 @@ export const listTitles = async (
     .leftJoin(rt, and(eq(rt.titleId, title.id), eq(rt.source, "rt")))
     .where(where)
     .orderBy(...orderBy)
-    .limit(PAGE_SIZE)
+    .limit(limit)
     .offset(offset);
 
   const counted = await db.select({ total: count() }).from(title).where(where);
@@ -353,22 +367,35 @@ export const listTitles = async (
   const offers: Record<string, OfferRow[]> = {};
 
   if (titles.length > 0) {
-    const rows = await db
-      .select(offerFields)
-      .from(offer)
-      .innerJoin(provider, eq(provider.id, offer.providerId))
-      .where(
-        and(
-          eq(offer.region, region),
-          inArray(
-            offer.titleId,
-            titles.map((row) => row.id),
-          ),
-        ),
-      )
-      .orderBy(offerOrder);
+    // D1 caps a query at 100 bound parameters, so a cumulative page asks for
+    // offers in chunks. Each title's offers stay in one chunk, which keeps
+    // their order.
+    const ids = titles.map((row) => row.id);
+    const batches = await Promise.all(
+      Array.from(
+        { length: Math.ceil(ids.length / OFFER_ID_CHUNK) },
+        (_, index) =>
+          db
+            .select(offerFields)
+            .from(offer)
+            .innerJoin(provider, eq(provider.id, offer.providerId))
+            .where(
+              and(
+                eq(offer.region, region),
+                inArray(
+                  offer.titleId,
+                  ids.slice(
+                    index * OFFER_ID_CHUNK,
+                    (index + 1) * OFFER_ID_CHUNK,
+                  ),
+                ),
+              ),
+            )
+            .orderBy(offerOrder),
+      ),
+    );
 
-    for (const row of rows) (offers[row.titleId] ??= []).push(row);
+    for (const row of batches.flat()) (offers[row.titleId] ??= []).push(row);
   }
 
   return {
@@ -376,6 +403,7 @@ export const listTitles = async (
     offers,
     total,
     pageCount: Math.max(1, Math.ceil(total / PAGE_SIZE)),
+    loaded: filters.loaded ?? filters.page,
   } satisfies TitlePage;
 };
 

@@ -1,5 +1,7 @@
 export const PAGE_SIZE = 24;
 export const MAX_PAGE = 500;
+// Cumulative depth for the progressive catalog list. 20 pages is 480 rows.
+export const MAX_LOADED_PAGES = 20;
 
 export const SORTS = ["rating", "year", "popularity", "title"] as const;
 export type Sort = (typeof SORTS)[number];
@@ -95,6 +97,8 @@ export interface Filters {
   maxRating: number | null;
   sort: Sort;
   page: number;
+  // Optional depth: render pages 1..loaded instead of a single page.
+  loaded?: number;
 }
 
 export const DEFAULT_FILTERS: Filters = {
@@ -164,6 +168,7 @@ export function parseFilters(requestUrl: string): Filters {
 
   const rawRating = Number(params.get("minRating"));
   const rawPage = Number(params.get("page"));
+  const rawLoaded = Number(params.get("loaded"));
   const rawGenre = Number(params.get("genre"));
   const rawDecade = Number(params.get("decade"));
 
@@ -198,6 +203,11 @@ export function parseFilters(requestUrl: string): Filters {
     maxRating,
     sort: oneOf(SORTS, params.get("sort"), DEFAULT_FILTERS.sort),
     page: Number.isInteger(rawPage) ? clamp(rawPage, 1, MAX_PAGE) : 1,
+    // Absent means classic page mode. The param is only written past depth 1.
+    loaded:
+      params.get("loaded") !== null && Number.isInteger(rawLoaded)
+        ? clamp(rawLoaded, 1, MAX_LOADED_PAGES)
+        : undefined,
   };
 }
 
@@ -226,6 +236,12 @@ export function toSearchParams(
   }
   if (next.sort !== "rating") params.set("sort", next.sort);
   if (next.page > 1) params.set("page", String(next.page));
+  // A page patch switches to classic page mode, so the canonical link stays
+  // ?page=N. Depth 1 is the same rows as page 1, so it is never written.
+  const pageMode = patch.page !== undefined && patch.loaded === undefined;
+  if (!pageMode && next.loaded !== undefined && next.loaded > 1) {
+    params.set("loaded", String(next.loaded));
+  }
 
   return params;
 }
@@ -271,6 +287,7 @@ export function clearFilters(filters: Filters): Filters {
     minRating: 0,
     maxRating: null,
     page: 1,
+    loaded: undefined,
   };
 }
 

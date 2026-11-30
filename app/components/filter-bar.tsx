@@ -160,7 +160,12 @@ export function FilterBar({
   useEffect(() => setQuery(filters.q), [filters.q]);
 
   function apply(patch: Partial<Filters>) {
-    const search = toSearchParams(filters, { ...patch, page: 1 }).toString();
+    // A filter change starts a fresh list, so drop any cumulative depth too.
+    const search = toSearchParams(filters, {
+      ...patch,
+      page: 1,
+      loaded: undefined,
+    }).toString();
     navigate(search ? "/?" + search : "/");
   }
 
@@ -452,7 +457,7 @@ export function FilterBar({
                   Apply
                 </Button>
               }
-              className="w-72 max-w-[calc(100vw-2rem)]"
+              className="max-h-[min(32rem,70vh)] w-72 max-w-[calc(100vw-2rem)]"
             >
               <ProviderPicker
                 providers={providers}
