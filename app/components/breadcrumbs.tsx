@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 export interface Crumb {
@@ -49,21 +50,26 @@ export function StickyBreadcrumbs({
   items,
   maxW = "max-w-7xl",
   topClassName = "top-10 md:top-16",
+  leading,
 }: {
   items: Crumb[];
   maxW?: string;
   topClassName?: string;
+  leading?: ReactNode;
 }) {
   return (
     <div
       className={`sticky z-30 border-b border-border bg-card ${topClassName}`}
     >
-      <nav
-        aria-label="Breadcrumb"
-        className={`mx-auto flex ${maxW} flex-wrap items-center gap-1.5 px-4 py-2 text-xs text-muted-foreground`}
-      >
-        <CrumbTrail items={items} />
-      </nav>
+      <div className={`mx-auto flex ${maxW} items-center gap-2 px-4 py-2`}>
+        {leading}
+        <nav
+          aria-label="Breadcrumb"
+          className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
+        >
+          <CrumbTrail items={items} />
+        </nav>
+      </div>
     </div>
   );
 }

@@ -104,23 +104,22 @@ export default function Title({ loaderData }: Route.ComponentProps) {
 
   return (
     <main className="flex min-h-0 flex-1 flex-col">
-      {fromList ? (
-        <div className="mx-auto w-full max-w-7xl shrink-0 px-4 pt-4">
-          {/* A history shortcut, so it sits outside the breadcrumb nav. */}
-          <Link
-            to={fromList}
-            aria-label={backLabel(fromList)}
-            title={backLabel(fromList)}
-            className={cn(
-              buttonVariants({ variant: "outline", size: "default" }),
-              "size-8 p-0",
-            )}
-          >
-            <ArrowLeft weight="bold" className="size-4" />
-          </Link>
-        </div>
-      ) : null}
-      <StickyBreadcrumbs topClassName="top-0" items={crumbs} />
+      <StickyBreadcrumbs
+        topClassName="top-0"
+        items={crumbs}
+        leading={
+          fromList ? (
+            <Link
+              to={fromList}
+              aria-label={backLabel(fromList)}
+              title={backLabel(fromList)}
+              className="-ml-1 grid size-6 shrink-0 place-items-center text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <ArrowLeft weight="bold" className="size-4" />
+            </Link>
+          ) : null
+        }
+      />
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable_both-edges]">
         <section className="border-b border-border/70">
