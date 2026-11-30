@@ -90,6 +90,7 @@ export interface Filters {
   year: YearRange;
   monetization: Monetization;
   kind: Kind;
+  comingSoon: boolean;
   minRating: number;
   maxRating: number | null;
   sort: Sort;
@@ -103,6 +104,7 @@ export const DEFAULT_FILTERS: Filters = {
   year: { ...EMPTY_YEAR },
   monetization: "all",
   kind: "all",
+  comingSoon: false,
   minRating: 0,
   maxRating: null,
   sort: "rating",
@@ -191,6 +193,7 @@ export function parseFilters(requestUrl: string): Filters {
       DEFAULT_FILTERS.monetization,
     ),
     kind: oneOf(KINDS, params.get("kind"), DEFAULT_FILTERS.kind),
+    comingSoon: params.get("comingSoon") === "1",
     minRating,
     maxRating,
     sort: oneOf(SORTS, params.get("sort"), DEFAULT_FILTERS.sort),
@@ -216,6 +219,7 @@ export function toSearchParams(
     params.set("monetization", next.monetization);
   }
   if (next.kind !== "all") params.set("kind", next.kind);
+  if (next.comingSoon) params.set("comingSoon", "1");
   if (next.minRating > 0) params.set("minRating", String(next.minRating));
   if (next.maxRating !== null) {
     params.set("maxRating", String(next.maxRating));
@@ -234,6 +238,7 @@ export function yearRangeActive(year: YearRange): boolean {
 // none of them is counted or chipped.
 export function activeFilterCount(filters: Filters): number {
   return [
+    filters.comingSoon,
     filters.providers.length > 0,
     filters.genre !== null,
     yearRangeActive(filters.year),
@@ -262,6 +267,7 @@ export function clearFilters(filters: Filters): Filters {
     genre: null,
     year: { ...EMPTY_YEAR },
     monetization: "all",
+    comingSoon: false,
     minRating: 0,
     maxRating: null,
     page: 1,

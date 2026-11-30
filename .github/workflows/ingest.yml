@@ -11,6 +11,12 @@ on:
       limit:
         description: Maximum titles to refresh, per region
         default: "60"
+      upcoming_days:
+        description: Days ahead for regional digital releases
+        default: "90"
+      upcoming_limit:
+        description: Maximum coming-soon titles, per region
+        default: "40"
 
 jobs:
   ingest:
@@ -24,7 +30,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - run: pnpm ingest:apply:prd -- --pages=${{ inputs.pages || '2' }} --limit=${{ inputs.limit || '60' }}
+      - run: pnpm ingest:apply:prd -- --pages=${{ inputs.pages || '2' }} --limit=${{ inputs.limit || '60' }} --upcoming-days=${{ inputs.upcoming_days || '90' }} --upcoming-limit=${{ inputs.upcoming_limit || '40' }}
         env:
           DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
 

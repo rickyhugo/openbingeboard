@@ -35,12 +35,15 @@ export const title = sqliteTable(
     tmdbVote: real("tmdb_vote"),
     tmdbVotes: integer("tmdb_votes"),
     popularity: real("popularity").notNull().default(0),
+    releaseDate: text("release_date"),
+    releaseType: integer("release_type"),
     updatedAt: integer("updated_at").notNull(),
   },
   (table) => [
     unique().on(table.kind, table.tmdbId),
     index("idx_title_kind_year").on(table.kind, table.year),
     index("idx_title_popularity").on(desc(table.popularity)),
+    index("idx_title_release_date").on(table.releaseDate),
     check("title_kind_check", sql`${table.kind} in ('movie', 'series')`),
   ],
 );

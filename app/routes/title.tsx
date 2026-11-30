@@ -10,7 +10,13 @@ import { TitleActions } from "~/components/title-actions";
 import { TitleOffers } from "~/components/title-offers";
 import { countryFromRequest } from "~/lib/country.server";
 import { countryName } from "~/lib/countries";
-import { formatRuntime, imdbUrl, initials, posterUrl } from "~/lib/tmdb";
+import {
+  formatReleaseDate,
+  formatRuntime,
+  imdbUrl,
+  initials,
+  posterUrl,
+} from "~/lib/tmdb";
 import { cached } from "~/server/cache.server";
 import { getImdbStats } from "~/server/extras.server";
 import { getTitle } from "~/server/queries.server";
@@ -81,9 +87,9 @@ export default function Title({ loaderData }: Route.ComponentProps) {
     ? new URL(fromList, "http://localhost").searchParams.get("kind")
     : null;
   // Location-based trail, not history: the hierarchy is always
-  // Catalogue / [Films | Series] / Title.
+  // Catalog / [Films | Series] / Title.
   const crumbs = [
-    { label: "Catalogue", to: "/" },
+    { label: "Catalog", to: "/" },
     ...(trailKind === "movie" || trailKind === "series"
       ? [
           {
@@ -97,8 +103,13 @@ export default function Title({ loaderData }: Route.ComponentProps) {
   const poster = posterUrl(title.posterPath, "w500");
   const runtime = formatRuntime(title.runtime);
   const imdb = imdbUrl(title.imdbId);
+  const comingSoon = title.comingSoon === 1 && title.offers.length === 0;
+  const release = comingSoon
+    ? formatReleaseDate(title.releaseDate, true)
+    : null;
   const facts = [
     title.year,
+    release ? "Digital " + release : null,
     runtime ? (title.kind === "series" ? `${runtime}/ep` : runtime) : null,
   ].filter(Boolean);
 
@@ -160,6 +171,14 @@ export default function Title({ loaderData }: Route.ComponentProps) {
                   >
                     {title.kind === "series" ? "Series" : "Film"}
                   </Badge>
+                  {comingSoon && (
+                    <Badge
+                      variant="secondary"
+                      className="font-mono text-[9px] uppercase tracking-widest"
+                    >
+                      Coming soon
+                    </Badge>
+                  )}
                   {facts.map((value, index) => (
                     <span key={value} className="flex items-center gap-2.5">
                       {index > 0 ? <span className="opacity-40">·</span> : null}
@@ -209,7 +228,13 @@ export default function Title({ loaderData }: Route.ComponentProps) {
         <section className="mx-auto max-w-7xl px-4 py-8 md:py-10">
           <p className="eyebrow">Where to watch in {countryName(country)}</p>
 
-          {title.offers.length === 0 ? (
+          {comingSoon ? (
+            <div className="mt-4 border border-dashed border-border bg-card/40 p-6 text-sm text-muted-foreground">
+              Not streaming yet. The announced digital release in{" "}
+              {countryName(country)} is{" "}
+              {formatReleaseDate(title.releaseDate, true) ?? "not confirmed"}.
+            </div>
+          ) : title.offers.length === 0 ? (
             <div className="mt-4 border border-dashed border-border bg-card/40 p-6 text-sm text-muted-foreground">
               No availability in {countryName(country)} recorded right now. It
               may have left a service since the last refresh.
@@ -235,14 +260,14 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
       <p className="eyebrow">{notFound ? "404" : "Error"}</p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight">
         {notFound
-          ? "That title is not in the catalogue."
+          ? "That title is not in the catalog."
           : "Something went wrong."}
       </h1>
       <Link
         to="/"
         className={`${buttonVariants({ variant: "outline", size: "sm" })} mt-4`}
       >
-        Back to the catalogue
+        Back to the catalog
       </Link>
     </main>
   );

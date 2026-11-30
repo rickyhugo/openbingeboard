@@ -3,7 +3,7 @@ import { Badge } from "~/components/ui/badge";
 import { ProviderChip } from "~/components/provider-chip";
 import { RatingBadge } from "~/components/rating-badge";
 import type { OfferRow, TitleRow } from "~/server/queries.server";
-import { initials, posterUrl } from "~/lib/tmdb";
+import { formatReleaseDate, initials, posterUrl } from "~/lib/tmdb";
 
 export function TitleCard({
   title,
@@ -14,6 +14,7 @@ export function TitleCard({
 }) {
   const location = useLocation();
   const poster = posterUrl(title.posterPath);
+  const comingSoon = title.comingSoon === 1 && offers.length === 0;
   const uniqueProviders = offers.filter(
     (offer, index, all) =>
       all.findIndex((other) => other.providerId === offer.providerId) === index,
@@ -56,12 +57,20 @@ export function TitleCard({
             variant="outline"
             className="border-white/30 bg-black/40 font-mono text-[9px] text-white uppercase tracking-widest"
           >
-            {title.kind === "series" ? "Series" : "Film"}
+            {comingSoon ? "Soon" : title.kind === "series" ? "Series" : "Film"}
           </Badge>
         </div>
 
         <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent p-1.5 pt-6">
           <div className="flex flex-wrap gap-1">
+            {comingSoon && title.releaseDate && (
+              <span
+                title="Digital release"
+                className="inline-flex h-5 items-center border border-white/20 bg-black/80 px-1.5 font-mono text-[10px] text-white"
+              >
+                {formatReleaseDate(title.releaseDate)}
+              </span>
+            )}
             {firstProvider && (
               <ProviderChip
                 name={firstProvider.providerName}

@@ -87,7 +87,7 @@ wrangler secret put BETTER_AUTH_SECRET
 | `pnpm build`             | Production build                                         |
 | `pnpm typecheck`         | Regenerate Worker types and route types, then type-check |
 | `pnpm db:migrate:local`  | Apply D1 migrations locally                              |
-| `pnpm db:seed`           | Load the demo catalogue into the local database          |
+| `pnpm db:seed`           | Load the demo catalog into the local database            |
 | `pnpm embed:apply:prd`   | Embed changed titles and apply vectors to remote D1      |
 | `pnpm models:sync`       | Upload the pinned model and ONNX runtime to R2           |
 | `pnpm models:check`      | Verify the R2 copies match the local files               |
@@ -103,7 +103,7 @@ wrangler secret put BETTER_AUTH_SECRET
 
 ## Search
 
-Catalogue search (`/?q=`) matches keywords through the `title_fts` index on the server. When a query reads like a description — "similar to Breaking Bad, but with a female lead, +7 IMDb" — the browser embeds it with `Xenova/bge-small-en-v1.5` and re-ranks the results by meaning, applying parsed filters (rating, decade, kind) and the active catalogue filters on the server. The description text never leaves the device; only the vector, filters, and a reference title name are sent.
+Catalog search (`/?q=`) matches keywords through the `title_fts` index on the server. When a query reads like a description — "similar to Breaking Bad, but with a female lead, +7 IMDb" — the browser embeds it with `Xenova/bge-small-en-v1.5` and re-ranks the results by meaning, applying parsed filters (rating, decade, kind) and the active catalog filters on the server. The description text never leaves the device; only the vector, filters, and a reference title name are sent.
 
 The model downloads in the background on first use and is cached by the browser. The model revision is pinned in `app/lib/ai/embedding.ts`. Both the model files and the ONNX runtime come from the `openbingeboard-models` R2 bucket at `models.openbingeboard.com`, so the site does not depend on Hugging Face or a public CDN at runtime.
 
@@ -111,7 +111,7 @@ The model downloads in the background on first use and is cached by the browser.
 
 ## Data model
 
-`title` holds a film or series. `rating` has one row per source, so adding a source is an insert. `offer` is keyed by `(title_id, provider_id, region, monetization)`, which makes a missing region impossible. `title_fts` is an FTS5 table for search, and `ingest_run` records each nightly refresh.
+`title` holds a film or series. `rating` has one row per source, so adding a source is an insert. `offer` is keyed by `(title_id, provider_id, region, monetization)`, which makes a missing region impossible. `release_date` and `release_type` hold the regional digital release from TMDB (`type=4`), which lets a title exist before it has any offers. `title_fts` is an FTS5 table for search, and `ingest_run` records each nightly refresh.
 
 ## Getting API keys
 
@@ -119,7 +119,7 @@ TMDB:
 
 1. Create an account at [themoviedb.org/signup](https://www.themoviedb.org/signup) and verify the email.
 2. Open [Settings → API](https://www.themoviedb.org/settings/api) and request a developer key.
-3. Use the site URL `https://openbingeboard.com` and describe it as a non-commercial streaming availability catalogue.
+3. Use the site URL `https://openbingeboard.com` and describe it as a non-commercial streaming availability catalog.
 4. Copy either the v3 API key or the v4 read access token. Both work as `TMDB_API_KEY`.
 
 OMDb:
@@ -138,19 +138,21 @@ The free OMDb tier allows 1,000 requests per day. IMDb scores come from the bulk
 
 ## Ingest
 
-`scripts/ingest.ts` pages the configured providers for one country, ranks the union by popularity, and expands each title with `append_to_response=external_ids,watch/providers`. It requests English metadata by default; pass `--language=sv-SE` only for a deliberately localized run. Pass `--region=DK` to choose the country. Offer rows are keyed by region, so the five Nordic catalogues share one title table. IMDb scores come from the daily `datasets.imdbws.com` ratings file, so they cost no API requests. OMDb supplies Rotten Tomatoes and Metacritic for the first `--omdb-limit` titles. JustWatch search fills each offer with the provider's own URL, which opens the service app on mobile when the provider supports universal links. Output is split into idempotent SQL chunks.
+`scripts/ingest.ts` pages the configured providers for one country, ranks the union by popularity, and expands each title with `append_to_response=external_ids,watch/providers,translations,release_dates`. It requests English metadata by default; pass `--language=sv-SE` only for a deliberately localized run. Pass `--region=DK` to choose the country. Offer rows are keyed by region, so the five Nordic catalogs share one title table. IMDb scores come from the daily `datasets.imdbws.com` ratings file, so they cost no API requests. OMDb supplies Rotten Tomatoes and Metacritic for the first `--omdb-limit` titles. JustWatch search fills each offer with the provider's own URL, which opens the service app on mobile when the provider supports universal links. Output is split into idempotent SQL chunks.
+
+After availability, a coming-soon pass asks TMDB discover for movies whose regional digital release (`with_release_type=4`) falls in the next `--upcoming-days` (default 90) and stores the top `--upcoming-limit` (default 40) by popularity. It writes no offers and never deletes existing ones, so the catalog can show `/?comingSoon=1` before anything is streamable. Disable the pass with `--no-upcoming`.
 
 ```sh
 pnpm ingest:dry -- --region=DK --pages=1 --limit=20
 pnpm ingest -- --region=SE --pages=10 --limit=1000 --omdb-limit=200
 
-# Refresh every Nordic catalogue in sequence (default REGIONS).
+# Refresh every Nordic catalog in sequence (default REGIONS).
 REGIONS=SE,DK,FI,NO,IS pnpm ingest:apply:prd -- --pages=2 --limit=60
 ```
 
 The default list covers Netflix, Prime Video, Disney+, Viaplay, SkyShowtime, HBO Max, TV4 Play, SVT Play, SF Anytime, Rakuten TV, Apple TV, Blockbuster, Pluto TV, MUBI, Crunchyroll, and Tele2 Play. Use `--providers=auto` to select by TMDB display priority, or pass explicit ids.
 
-`.github/workflows/ingest.yml` runs at 04:00 UTC and applies the result for every region in `REGIONS` (default `SE,DK,FI,NO,IS`). It authenticates with `DOPPLER_TOKEN` and reads the Cloudflare credentials from the `prd` config.
+`.github/workflows/ingest.yml` runs daily at 04:00 UTC and applies the result for every region in `REGIONS` (default `SE,DK,FI,NO,IS`). Both the availability and coming-soon passes run in the same job. It authenticates with `DOPPLER_TOKEN` and reads the Cloudflare credentials from the `prd` config.
 
 ## Deploy
 

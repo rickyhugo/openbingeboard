@@ -66,7 +66,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   const filters = parseFilters(request.url);
   const country = countryFromRequest(request);
   const [result, providers, genres] = await Promise.all([
-    cached(`catalogue:${country}:${JSON.stringify(filters)}`, 60_000, () =>
+    cached(`catalog:${country}:${JSON.stringify(filters)}`, 60_000, () =>
       listTitles(country, filters),
     ),
     cached(`providers:${country}`, 5 * 60_000, () => listProviders(country)),
@@ -128,6 +128,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
   // A query reads like a description when it names a title, carries
   // constraints, is long enough, or has few keyword matches.
   const needsMeaning =
+    !filters.comingSoon &&
     constraints.text.length >= 3 &&
     (constraints.reference !== null ||
       constraints.minRating > 0 ||
@@ -165,7 +166,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
   useEffect(() => {
     if (!searching) return;
 
-    let cancelled = false;
+    let canceled = false;
     (async () => {
       try {
         const vector = await embedQuery(constraints.text);
@@ -190,19 +191,19 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         });
         if (!response.ok) throw new Error("meaning-based search unavailable");
         const data = (await response.json()) as SemanticResult;
-        if (!cancelled) {
+        if (!canceled) {
           setSearch((s) => (s.q === q ? { ...s, enhanced: data } : s));
         }
       } catch {
         // The exact matches stay up when meaning-based ranking is unavailable.
-        if (!cancelled) {
+        if (!canceled) {
           setSearch((s) => (s.q === q ? { ...s, failed: true } : s));
         }
       }
     })();
 
     return () => {
-      cancelled = true;
+      canceled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.search]);
@@ -331,7 +332,7 @@ export function ErrorBoundary() {
         Something went wrong.
       </h1>
       <p className="mt-2 text-sm text-muted-foreground">
-        The catalogue query failed. Try again in a moment.
+        The catalog query failed. Try again in a moment.
       </p>
       <Link
         to="/"
@@ -340,7 +341,7 @@ export function ErrorBoundary() {
           "mt-4",
         )}
       >
-        Back to the catalogue
+        Back to the catalog
       </Link>
     </main>
   );

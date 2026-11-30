@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router";
 import {
   ArrowRight,
   BookmarkSimple,
+  CalendarDots,
   Check,
   FilmSlate,
   Funnel,
@@ -197,6 +198,13 @@ export function FilterBar({
       : serviceCount + (serviceCount === 1 ? " service" : " services");
 
   const chips: { key: string; label: string; clear: Partial<Filters> }[] = [];
+  if (filters.comingSoon) {
+    chips.push({
+      key: "comingSoon",
+      label: "Coming soon",
+      clear: { comingSoon: false },
+    });
+  }
   const yearLabel = yearRangeLabel(filters.year);
   if (yearLabel) {
     chips.push({ key: "year", label: yearLabel, clear: { year: EMPTY_YEAR } });
@@ -219,14 +227,14 @@ export function FilterBar({
       clear: { genre: null },
     });
   }
-  if (filters.monetization !== "all") {
+  if (!filters.comingSoon && filters.monetization !== "all") {
     chips.push({
       key: "monetization",
       label: MONETIZATION_LABELS[filters.monetization],
       clear: { monetization: "all" },
     });
   }
-  for (const id of filters.providers) {
+  for (const id of filters.comingSoon ? [] : filters.providers) {
     chips.push({
       key: "provider-" + id,
       label:
@@ -263,17 +271,18 @@ export function FilterBar({
           genres={genres}
           value={filterDraft.genre}
           onChange={(genre) => updateFilterDraft({ genre })}
-          side={isMobile ? "top" : "bottom"}
         />
       </section>
 
-      <section className="space-y-1.5">
-        <p className="eyebrow">Access</p>
-        <AccessSelect
-          value={filterDraft.monetization}
-          onChange={(monetization) => updateFilterDraft({ monetization })}
-        />
-      </section>
+      {!filters.comingSoon && (
+        <section className="space-y-1.5">
+          <p className="eyebrow">Access</p>
+          <AccessSelect
+            value={filterDraft.monetization}
+            onChange={(monetization) => updateFilterDraft({ monetization })}
+          />
+        </section>
+      )}
 
       <section className="space-y-2">
         <p className="eyebrow">Released</p>
@@ -359,7 +368,13 @@ export function FilterBar({
               <button
                 key={option.value}
                 type="button"
-                onClick={() => apply({ kind: option.value })}
+                onClick={() =>
+                  apply({
+                    kind: option.value,
+                    // Coming soon is a movie-only view.
+                    ...(option.value === "series" ? { comingSoon: false } : {}),
+                  })
+                }
                 aria-pressed={filters.kind === option.value}
                 aria-label={option.label}
                 title={option.label}
@@ -376,44 +391,77 @@ export function FilterBar({
             ))}
           </div>
 
-          <ResponsiveSurface
-            mobile={isMobile}
-            open={servicesOpen}
-            onOpenChange={(open) => {
-              setServicesOpen(open);
-              if (open) setServiceDraft(filters.providers);
-            }}
-            trigger={servicesTrigger}
-            title="Services"
-            header={<PopoverTitle>Services</PopoverTitle>}
-            footer={
-              <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-2.5">
+          <button
+            type="button"
+            title="Coming soon"
+            aria-label="Coming soon"
+            aria-pressed={filters.comingSoon}
+            onClick={() =>
+              apply(
+                filters.comingSoon
+                  ? { comingSoon: false }
+                  : {
+                      comingSoon: true,
+                      kind: "all",
+                      providers: [],
+                      monetization: "all",
+                    },
+              )
+            }
+            className={cn(
+              buttonVariants({ variant: "outline", size: "default" }),
+              "px-2 sm:px-2.5",
+              filters.comingSoon && "border-foreground/40 bg-muted",
+            )}
+          >
+            <CalendarDots weight="bold" />
+            <span className="hidden sm:inline">Coming soon</span>
+          </button>
+
+          {!filters.comingSoon && (
+            <ResponsiveSurface
+              mobile={isMobile}
+              open={servicesOpen}
+              onOpenChange={(open) => {
+                setServicesOpen(open);
+                if (open) setServiceDraft(filters.providers);
+              }}
+              trigger={servicesTrigger}
+              title="Services"
+              header={<PopoverTitle>Services</PopoverTitle>}
+              footer={
+                <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-2.5">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => setServiceDraft([])}
+                  >
+                    Reset
+                  </Button>
+                  <Button type="button" onClick={applyServices}>
+                    Apply
+                  </Button>
+                </div>
+              }
+              sheetFooter={
                 <Button
                   type="button"
-                  variant="ghost"
-                  onClick={() => setServiceDraft([])}
+                  className="w-full"
+                  onClick={applyServices}
                 >
-                  Reset
-                </Button>
-                <Button type="button" onClick={applyServices}>
                   Apply
                 </Button>
-              </div>
-            }
-            sheetFooter={
-              <Button type="button" className="w-full" onClick={applyServices}>
-                Apply
-              </Button>
-            }
-            className="w-72 max-w-[calc(100vw-2rem)]"
-          >
-            <ProviderPicker
-              providers={providers}
-              myServices={myServices}
-              value={serviceDraft}
-              onChange={setServiceDraft}
-            />
-          </ResponsiveSurface>
+              }
+              className="w-72 max-w-[calc(100vw-2rem)]"
+            >
+              <ProviderPicker
+                providers={providers}
+                myServices={myServices}
+                value={serviceDraft}
+                onChange={setServiceDraft}
+              />
+            </ResponsiveSurface>
+          )}
 
           <ResponsiveSurface
             mobile={isMobile}
@@ -453,54 +501,64 @@ export function FilterBar({
             {filtersBody}
           </ResponsiveSurface>
 
-          <div className="hidden sm:block">
-            <SortSelect
-              value={filters.sort}
-              onChange={(sort) => apply({ sort })}
-            />
-          </div>
+          {!filters.comingSoon && (
+            <>
+              <div className="hidden sm:block">
+                <SortSelect
+                  value={filters.sort}
+                  onChange={(sort) => apply({ sort })}
+                />
+              </div>
 
-          <Sheet open={sortOpen} onOpenChange={setSortOpen}>
-            <SheetTrigger
-              type="button"
-              title="Sort order"
-              aria-label="Sort order"
-              className={cn(
-                buttonVariants({ variant: "outline", size: "default" }),
-                "px-2 sm:hidden",
-              )}
-            >
-              <SortAscending weight="bold" />
-            </SheetTrigger>
-            <SheetContent side="bottom" className={MOBILE_SHEET}>
-              <div className={MOBILE_SHEET_HEADER}>
-                <SheetTitle>Sort</SheetTitle>
-              </div>
-              <div className={MOBILE_SHEET_BODY}>
-                {SORT_ITEMS.map((item) => (
-                  <button
-                    key={item.value}
-                    type="button"
-                    onClick={() => {
-                      apply({ sort: item.value });
-                      setSortOpen(false);
-                    }}
-                    className={cn(
-                      "flex w-full items-center justify-between border-b border-border/60 py-3 text-left text-sm last:border-b-0",
-                      filters.sort === item.value
-                        ? "font-medium text-foreground"
-                        : "text-muted-foreground",
-                    )}
-                  >
-                    {item.label}
-                    {filters.sort === item.value ? (
-                      <Check weight="bold" className="size-4" />
-                    ) : null}
-                  </button>
-                ))}
-              </div>
-            </SheetContent>
-          </Sheet>
+              <Sheet open={sortOpen} onOpenChange={setSortOpen}>
+                <SheetTrigger
+                  type="button"
+                  title="Sort order"
+                  aria-label="Sort order"
+                  className={cn(
+                    buttonVariants({ variant: "outline", size: "default" }),
+                    "px-2 sm:hidden",
+                  )}
+                >
+                  <SortAscending weight="bold" />
+                </SheetTrigger>
+                <SheetContent side="bottom" className={MOBILE_SHEET}>
+                  <div className={MOBILE_SHEET_HEADER}>
+                    <SheetTitle>Sort</SheetTitle>
+                    <SheetClose
+                      render={<Button variant="ghost" size="icon-sm" />}
+                    >
+                      <X weight="bold" />
+                      <span className="sr-only">Close</span>
+                    </SheetClose>
+                  </div>
+                  <div className={MOBILE_SHEET_BODY}>
+                    {SORT_ITEMS.map((item) => (
+                      <button
+                        key={item.value}
+                        type="button"
+                        onClick={() => {
+                          apply({ sort: item.value });
+                          setSortOpen(false);
+                        }}
+                        className={cn(
+                          "flex w-full items-center justify-between border-b border-border/60 py-3 text-left text-sm last:border-b-0",
+                          filters.sort === item.value
+                            ? "font-medium text-foreground"
+                            : "text-muted-foreground",
+                        )}
+                      >
+                        {item.label}
+                        {filters.sort === item.value ? (
+                          <Check weight="bold" className="size-4" />
+                        ) : null}
+                      </button>
+                    ))}
+                  </div>
+                </SheetContent>
+              </Sheet>
+            </>
+          )}
 
           <Popover open={saveOpen} onOpenChange={setSaveOpen}>
             <PopoverTrigger

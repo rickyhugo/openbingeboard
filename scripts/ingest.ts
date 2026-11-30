@@ -50,6 +50,8 @@ interface Title {
   tmdbVote: number | null;
   tmdbVotes: number | null;
   popularity: number;
+  releaseDate: string | null;
+  releaseType: number | null;
   genres: { id: number; name: string }[];
   offers: Offer[];
   ratings: Rating[];
@@ -96,6 +98,12 @@ interface TmdbDetail {
   genres?: { id: number; name: string }[];
   external_ids?: { imdb_id?: string | null };
   translations?: { translations?: TmdbTranslation[] };
+  release_dates?: {
+    results?: {
+      iso_3166_1: string;
+      release_dates?: { type?: number; release_date?: string }[];
+    }[];
+  };
   "watch/providers"?: { results?: Record<string, TmdbWatch> };
 }
 
@@ -186,6 +194,10 @@ const useImdb = args.get("no-imdb") !== "true";
 const useJustWatch = args.get("no-justwatch") !== "true";
 const justwatchDelay = numberArg("justwatch-delay", 100);
 const imdbCache = args.get("imdb-cache") ?? ".cache/imdb-ratings.tsv.gz";
+const includeUpcoming = args.get("no-upcoming") !== "true";
+const upcomingDays = numberArg("upcoming-days", 90);
+const upcomingPages = numberArg("upcoming-pages", 3);
+const upcomingLimit = numberArg("upcoming-limit", 40);
 
 const providerArg = args.get("providers");
 const providerMode: ProviderMode =
@@ -368,8 +380,26 @@ async function discover(kind: Kind, providerId: number, page: number) {
 async function titleDetail(kind: Kind, id: number) {
   return tmdb<TmdbDetail>("/" + mediaPath(kind) + "/" + id, {
     language,
-    append_to_response: "external_ids,watch/providers,translations",
+    append_to_response:
+      "external_ids,watch/providers,translations,release_dates",
   });
+}
+
+// The regional digital date is the first signal that an unreleased title will
+// reach the rent/buy services this board tracks. Theatrical dates stay out
+// until a cinema pass exists.
+function digitalRelease(
+  detail: TmdbDetail,
+): { date: string; type: number } | null {
+  const releases =
+    detail.release_dates?.results?.find((entry) => entry.iso_3166_1 === region)
+      ?.release_dates ?? [];
+  const date = releases
+    .filter((entry) => entry.type === 4 && entry.release_date)
+    .map((entry) => entry.release_date!.slice(0, 10))
+    .sort()[0];
+
+  return date ? { date, type: 4 } : null;
 }
 
 function toTitle(
@@ -403,6 +433,7 @@ function toTitle(
   const releaseDate =
     kind === "movie" ? detail.release_date : detail.first_air_date;
   const parsedYear = Number.parseInt(releaseDate?.slice(0, 4) ?? "", 10);
+  const digital = kind === "movie" ? digitalRelease(detail) : null;
   const runtime =
     kind === "movie"
       ? (detail.runtime ?? null)
@@ -439,6 +470,8 @@ function toTitle(
     tmdbVote: detail.vote_average ?? null,
     tmdbVotes: detail.vote_count ?? null,
     popularity: detail.popularity ?? fallbackPopularity,
+    releaseDate: digital?.date ?? null,
+    releaseType: digital?.type ?? null,
     genres: detail.genres ?? [],
     offers,
     ratings: [],
@@ -593,7 +626,12 @@ function providerStatement(provider: Provider) {
   return `INSERT INTO provider (id, name, logo_path, display_priority) VALUES (${values}) ON CONFLICT(id) DO UPDATE SET name=excluded.name, logo_path=excluded.logo_path, display_priority=excluded.display_priority;`;
 }
 
-function writeTitle(writer: SqlWriter, title: Title, timestamp: number) {
+function writeTitle(
+  writer: SqlWriter,
+  title: Title,
+  timestamp: number,
+  options: { preserveOffers?: boolean } = {},
+) {
   const id = sqlString(title.id);
 
   const values = [
@@ -611,12 +649,14 @@ function writeTitle(writer: SqlWriter, title: Title, timestamp: number) {
     sqlNumber(title.tmdbVote),
     sqlNumber(title.tmdbVotes),
     sqlNumber(title.popularity),
+    sqlString(title.releaseDate),
+    sqlNumber(title.releaseType),
     sqlNumber(timestamp),
   ].join(", ");
 
   writer.add(
-    `INSERT INTO title (id, tmdb_id, kind, imdb_id, name, original_name, year, overview, poster_path, backdrop_path, runtime, tmdb_vote, tmdb_votes, popularity, updated_at) VALUES (${values})
-    ON CONFLICT(id) DO UPDATE SET name=excluded.name, original_name=excluded.original_name, year=excluded.year, overview=excluded.overview, poster_path=excluded.poster_path, backdrop_path=excluded.backdrop_path, runtime=excluded.runtime, tmdb_vote=excluded.tmdb_vote, tmdb_votes=excluded.tmdb_votes, popularity=excluded.popularity, imdb_id=excluded.imdb_id, updated_at=excluded.updated_at;`,
+    `INSERT INTO title (id, tmdb_id, kind, imdb_id, name, original_name, year, overview, poster_path, backdrop_path, runtime, tmdb_vote, tmdb_votes, popularity, release_date, release_type, updated_at) VALUES (${values})
+    ON CONFLICT(id) DO UPDATE SET name=excluded.name, original_name=excluded.original_name, year=excluded.year, overview=excluded.overview, poster_path=excluded.poster_path, backdrop_path=excluded.backdrop_path, runtime=excluded.runtime, tmdb_vote=excluded.tmdb_vote, tmdb_votes=excluded.tmdb_votes, popularity=excluded.popularity, imdb_id=excluded.imdb_id, release_date=COALESCE(excluded.release_date, title.release_date), release_type=COALESCE(excluded.release_type, title.release_type), updated_at=excluded.updated_at;`,
   );
 
   writer.add(`DELETE FROM title_genre WHERE title_id = ${id};`);
@@ -629,9 +669,13 @@ function writeTitle(writer: SqlWriter, title: Title, timestamp: number) {
     );
   }
 
-  writer.add(
-    `DELETE FROM offer WHERE title_id = ${id} AND region = ${sqlString(region)};`,
-  );
+  // The coming-soon pass only knows future release dates, not offers. Leave
+  // existing rows untouched so a second pass cannot wipe availability.
+  if (!options.preserveOffers) {
+    writer.add(
+      `DELETE FROM offer WHERE title_id = ${id} AND region = ${sqlString(region)};`,
+    );
+  }
   for (const offer of title.offers) {
     writer.add(providerStatement(offer.provider));
     const values = [
@@ -742,58 +786,62 @@ async function main() {
   let justWatchFailures = 0;
   let justWatchDisabled = !useJustWatch;
 
+  // Shared by the availability and coming-soon passes.
+  const enrich = async (title: Title) => {
+    if (title.imdbId && imdb.has(title.imdbId)) {
+      const rating = imdb.get(title.imdbId)!;
+      title.ratings.push({
+        source: "imdb",
+        score: rating.rating,
+        scale: 10,
+        votes: rating.votes,
+        url: "https://www.imdb.com/title/" + title.imdbId + "/",
+      });
+    }
+
+    if (title.tmdbVote !== null) {
+      title.ratings.push({
+        source: "tmdb",
+        score: title.tmdbVote,
+        scale: 10,
+        votes: title.tmdbVotes,
+        url: null,
+      });
+    }
+
+    if (title.imdbId && omdbToken && omdbCalls < omdbLimit) {
+      const scores = await omdb(title.imdbId);
+      omdbCalls += 1;
+      if (scores?.rt !== undefined) {
+        title.ratings.push({
+          source: "rt",
+          score: scores.rt,
+          scale: 100,
+          votes: null,
+          url: null,
+        });
+      }
+      if (scores?.mc !== undefined) {
+        title.ratings.push({
+          source: "metacritic",
+          score: scores.mc,
+          scale: 100,
+          votes: null,
+          url: null,
+        });
+      }
+      await sleep(50);
+    }
+  };
+
   for (const [index, item] of items.entries()) {
     try {
       const detail = await titleDetail(item.kind, item.id);
       const title = toTitle(item.kind, detail, item.popularity);
-
-      if (title.imdbId && imdb.has(title.imdbId)) {
-        const rating = imdb.get(title.imdbId)!;
-        title.ratings.push({
-          source: "imdb",
-          score: rating.rating,
-          scale: 10,
-          votes: rating.votes,
-          url: "https://www.imdb.com/title/" + title.imdbId + "/",
-        });
-      }
-
-      if (title.tmdbVote !== null) {
-        title.ratings.push({
-          source: "tmdb",
-          score: title.tmdbVote,
-          scale: 10,
-          votes: title.tmdbVotes,
-          url: null,
-        });
-      }
-
-      if (title.imdbId && omdbToken && omdbCalls < omdbLimit) {
-        const scores = await omdb(title.imdbId);
-        omdbCalls += 1;
-        if (scores?.rt !== undefined) {
-          title.ratings.push({
-            source: "rt",
-            score: scores.rt,
-            scale: 100,
-            votes: null,
-            url: null,
-          });
-        }
-        if (scores?.mc !== undefined) {
-          title.ratings.push({
-            source: "metacritic",
-            score: scores.mc,
-            scale: 100,
-            votes: null,
-            url: null,
-          });
-        }
-        await sleep(50);
-      }
+      await enrich(title);
 
       let linked = 0;
-      if (!justWatchDisabled) {
+      if (!justWatchDisabled && title.offers.length > 0) {
         const deepLinks = await justwatchLinks(title);
         if (deepLinks === null) {
           justWatchFailures += 1;
@@ -831,6 +879,80 @@ async function main() {
     }
   }
 
+  // Coming soon: regional digital releases inside the window. These titles
+  // carry no offers yet, so they are written after availability and never
+  // delete existing offer rows.
+  let upcomingTitles = 0;
+  if (includeUpcoming) {
+    const today = new Date().toISOString().slice(0, 10);
+    const until = new Date(Date.now() + upcomingDays * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    const candidates = new Map<number, number>();
+
+    for (let page = 1; page <= upcomingPages; page += 1) {
+      const result = await tmdb<DiscoverPage>("/discover/movie", {
+        language,
+        region,
+        with_release_type: 4,
+        "release_date.gte": today,
+        "release_date.lte": until,
+        sort_by: "popularity.desc",
+        include_adult: "false",
+        page,
+      });
+      for (const item of result.results) {
+        candidates.set(
+          item.id,
+          Math.max(candidates.get(item.id) ?? 0, item.popularity ?? 0),
+        );
+      }
+      log(
+        `discover upcoming page=${page}/${Math.min(upcomingPages, result.total_pages)} +${result.results.length}`,
+      );
+      if (page >= result.total_pages) break;
+      await sleep(50);
+    }
+
+    const picks = [...candidates.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .filter(([id]) => !found.has("movie:" + id))
+      .slice(0, upcomingLimit);
+
+    log(
+      "upcoming candidates " +
+        candidates.size +
+        ", selecting " +
+        picks.length +
+        " (" +
+        today +
+        ".." +
+        until +
+        ")",
+    );
+
+    for (const [index, [tmdbId]] of picks.entries()) {
+      try {
+        const detail = await titleDetail("movie", tmdbId);
+        const title = toTitle("movie", detail, candidates.get(tmdbId) ?? 0);
+        if (title.releaseType !== 4 || title.releaseDate === null) continue;
+
+        await enrich(title);
+        writeTitle(writer, title, startedAt, { preserveOffers: true });
+        upcomingTitles += 1;
+        titles += 1;
+        offers += title.offers.length;
+        log(
+          `upcoming ${index + 1}/${picks.length} ${title.id} release=${title.releaseDate} offers=${title.offers.length}`,
+        );
+        await sleep(40);
+      } catch (error) {
+        failures += 1;
+        console.error("failed upcoming movie:" + tmdbId, error);
+      }
+    }
+  }
+
   const finishedAt = Math.floor(Date.now() / 1000);
   writer.add(
     `INSERT INTO ingest_run (region, started_at, finished_at, titles_seen, offers_upserted, status) VALUES (${[
@@ -846,7 +968,7 @@ async function main() {
   const files = writer.finish();
 
   log(
-    `done: ${titles} titles, ${offers} offers, ${deepLinkCount} deep links, ${failures} failures, ${omdbCalls} OMDb calls, ${writer.statements} statements`,
+    `done: ${titles} titles (${upcomingTitles} coming soon), ${offers} offers, ${deepLinkCount} deep links, ${failures} failures, ${omdbCalls} OMDb calls, ${writer.statements} statements`,
   );
   if (files.length > 0) {
     log("wrote " + files.length + " chunks to " + out + ".part-*.sql");

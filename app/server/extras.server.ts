@@ -28,6 +28,8 @@ const titleFields = {
   tmdbVote: title.tmdbVote,
   imdbScore: imdb.score,
   rtScore: rt.score,
+  releaseDate: title.releaseDate,
+  comingSoon: sql<number>`coalesce(${title.releaseDate} > date('now') and ${title.releaseType} = 4, 0)`,
 };
 
 const offerFields = {

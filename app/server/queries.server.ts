@@ -33,6 +33,8 @@ export interface TitleRow {
   tmdbVote: number | null;
   imdbScore: number | null;
   rtScore: number | null;
+  releaseDate: string | null;
+  comingSoon: number;
 }
 
 export interface RatingRow {
@@ -113,6 +115,8 @@ const titleFields = {
   tmdbVote: title.tmdbVote,
   imdbScore: imdb.score,
   rtScore: rt.score,
+  releaseDate: title.releaseDate,
+  comingSoon: sql<number>`coalesce(${title.releaseDate} > date('now') and ${title.releaseType} = 4, 0)`,
 };
 
 const offerFields = {
@@ -183,26 +187,38 @@ export const listTitles = async (
   filters: Filters,
 ): Promise<TitlePage> => {
   const db = getDb();
+  const conditions: SQL[] = [];
 
-  const offerConditions: SQL[] = [
-    eq(offer.titleId, title.id),
-    eq(offer.region, region),
-  ];
-  if (filters.providers.length > 0) {
-    offerConditions.push(inArray(offer.providerId, filters.providers));
-  }
-  if (filters.monetization !== "all") {
-    offerConditions.push(eq(offer.monetization, filters.monetization));
-  }
+  if (filters.comingSoon) {
+    // Coming soon has no regional offers yet, so availability filters do not
+    // apply. Digital release only; theatrical dates are not ingested.
+    conditions.push(
+      eq(title.kind, "movie"),
+      eq(title.releaseType, 4),
+      sql`${title.releaseDate} > date('now')`,
+      sql`not exists (select 1 from offer where offer.title_id = ${title.id} and offer.region = ${region})`,
+    );
+  } else {
+    const offerConditions: SQL[] = [
+      eq(offer.titleId, title.id),
+      eq(offer.region, region),
+    ];
+    if (filters.providers.length > 0) {
+      offerConditions.push(inArray(offer.providerId, filters.providers));
+    }
+    if (filters.monetization !== "all") {
+      offerConditions.push(eq(offer.monetization, filters.monetization));
+    }
 
-  const conditions: SQL[] = [
-    exists(
-      db
-        .select({ one: sql`1` })
-        .from(offer)
-        .where(and(...offerConditions)),
-    ),
-  ];
+    conditions.push(
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(offer)
+          .where(and(...offerConditions)),
+      ),
+    );
+  }
 
   if (filters.q) {
     // A query token that names a genre filters by that genre instead of
@@ -312,12 +328,14 @@ export const listTitles = async (
 
   const where = and(...conditions);
   const offset = (filters.page - 1) * PAGE_SIZE;
-  const orderBy: SQL[] = {
-    rating: [sql`coalesce(${imdb.score}, 0) desc`, desc(title.popularity)],
-    year: [desc(title.year), desc(title.popularity)],
-    popularity: [desc(title.popularity)],
-    title: [sql`${title.name} collate nocase asc`],
-  }[filters.sort];
+  const orderBy: SQL[] = filters.comingSoon
+    ? [sql`${title.releaseDate} asc`, desc(title.popularity)]
+    : {
+        rating: [sql`coalesce(${imdb.score}, 0) desc`, desc(title.popularity)],
+        year: [desc(title.year), desc(title.popularity)],
+        popularity: [desc(title.popularity)],
+        title: [sql`${title.name} collate nocase asc`],
+      }[filters.sort];
 
   const titles = await db
     .select(titleFields)
