@@ -11,6 +11,9 @@
 /db/generated/
 /.cache/
 
+# Drizzle generate output (drift check only; Wrangler applies DDL)
+/db/drizzle/
+
 # Cloudflare
 .mf
 .wrangler

@@ -1,6 +1,8 @@
 import { env } from "cloudflare:workers";
 import { betterAuth } from "better-auth";
-import { D1Dialect } from "kysely-d1";
+import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { getDb } from "~/db/client.server";
+import * as schema from "~/db/schema";
 import { sendEmail } from "~/server/email.server";
 
 type AuthEnv = Env & {
@@ -20,7 +22,7 @@ export const emailVerificationRequired = emailEnabled;
 const escapeAmp = (url: string) => url.replace(/&/g, "&amp;");
 
 export const auth = betterAuth({
-  database: new D1Dialect({ database: authEnv.DB }),
+  database: drizzleAdapter(getDb(), { provider: "sqlite", schema }),
   secret: authEnv.BETTER_AUTH_SECRET,
   baseURL,
   emailAndPassword: {
