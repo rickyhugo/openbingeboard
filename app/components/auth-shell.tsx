@@ -3,7 +3,7 @@ import { Brand } from "~/components/brand";
 
 export function AuthShell({ children }: { children: ReactNode }) {
   return (
-    <main className="grid min-h-dvh lg:grid-cols-[1.05fr_1fr]">
+    <main className="auth-backdrop grid min-h-dvh lg:grid-cols-[1.05fr_1fr]">
       <section className="relative hidden flex-col justify-between overflow-hidden border-r border-border/70 p-10 lg:flex xl:p-14">
         <Brand />
         <div className="max-w-md">

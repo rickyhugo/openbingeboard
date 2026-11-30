@@ -174,6 +174,66 @@ html {
   }
 }
 
+/* Auth pages: a monochrome light from the bottom-left corner. The class on
+   AuthShell paints the shell edge to edge. The body color backs the scrollbar,
+   and the gutter override keeps the light on the screen corner. */
+:root {
+  --auth-surface: color-mix(in oklab, var(--muted) 93%, var(--foreground));
+  /* A faint grain dithers the wide gradient so it cannot band. */
+  --auth-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.015'/%3E%3C/svg%3E");
+  --auth-glow:
+    radial-gradient(
+      36vw 40vh at 0% 100%,
+      rgb(255 255 255 / 0.7) 0%,
+      rgb(255 255 255 / 0.42) 22%,
+      rgb(255 255 255 / 0.175) 42%,
+      transparent 66%
+    ),
+    radial-gradient(
+      100vw 80vh at 0% 100%,
+      rgb(255 255 255 / 0.38) 0%,
+      rgb(255 255 255 / 0.266) 15%,
+      rgb(255 255 255 / 0.152) 32%,
+      rgb(255 255 255 / 0.0608) 48%,
+      transparent 64%
+    );
+}
+
+.dark {
+  --auth-surface: var(--background);
+  --auth-glow:
+    radial-gradient(
+      36vw 40vh at 0% 100%,
+      rgb(255 255 255 / 0.09) 0%,
+      rgb(255 255 255 / 0.054) 22%,
+      rgb(255 255 255 / 0.0225) 42%,
+      transparent 66%
+    ),
+    radial-gradient(
+      100vw 80vh at 0% 100%,
+      rgb(255 255 255 / 0.14) 0%,
+      rgb(255 255 255 / 0.098) 15%,
+      rgb(255 255 255 / 0.056) 32%,
+      rgb(255 255 255 / 0.0224) 48%,
+      transparent 64%
+    );
+}
+
+html:has(.auth-backdrop) {
+  scrollbar-gutter: auto;
+}
+
+body:has(.auth-backdrop) {
+  background-color: var(--auth-surface);
+}
+
+.auth-backdrop {
+  background-color: var(--auth-surface);
+  background-image: var(--auth-grain), var(--auth-glow);
+  background-repeat: repeat, no-repeat, no-repeat;
+  background-attachment: fixed;
+}
+
 @utility eyebrow {
   @apply text-xs font-medium text-muted-foreground;
 }
