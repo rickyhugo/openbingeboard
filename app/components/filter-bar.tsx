@@ -42,6 +42,7 @@ import {
 import { useIsMobile } from "~/hooks/use-mobile";
 import {
   activeFilterCount,
+  panelFilterCount,
   clearFilters,
   EMPTY_YEAR,
   MONETIZATION_LABELS,
@@ -179,7 +180,7 @@ export function FilterBar({
     setFilterDraft((current) => ({ ...current, ...patch, page: 1 }));
   }
 
-  const filterCount = activeFilterCount(filters);
+  const filterCount = panelFilterCount(filters);
 
   // "My services" preset: the services the user checked on their profile.
   const myServices = state.services.filter((id) =>

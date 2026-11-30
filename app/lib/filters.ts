@@ -242,6 +242,15 @@ export function activeFilterCount(filters: Filters): number {
   ].filter(Boolean).length;
 }
 
+export function panelFilterCount(filters: Filters): number {
+  return [
+    filters.genre !== null,
+    yearRangeActive(filters.year),
+    filters.monetization !== "all",
+    ratingRangeActive(filters),
+  ].filter(Boolean).length;
+}
+
 export function hasActiveFilters(filters: Filters): boolean {
   return activeFilterCount(filters) > 0;
 }
