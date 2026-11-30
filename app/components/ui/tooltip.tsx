@@ -38,7 +38,9 @@ function TooltipContent({
     "align" | "alignOffset" | "side" | "sideOffset"
   >) {
   return (
-    <TooltipPrimitive.Portal>
+    <TooltipPrimitive.Portal
+      container={typeof document === "undefined" ? null : document.body}
+    >
       <TooltipPrimitive.Positioner
         align={align}
         alignOffset={alignOffset}

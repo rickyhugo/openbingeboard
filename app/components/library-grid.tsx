@@ -69,7 +69,7 @@ export function LibraryGrid({
           to="/"
           className={buttonVariants({ variant: "outline", size: "sm" })}
         >
-          Browse the catalogue
+          Browse the catalog
         </Link>
       </div>
     );
@@ -92,7 +92,7 @@ export function LibraryGrid({
   if (ordered.length === 0) {
     return (
       <p className="border border-dashed border-border bg-card/40 p-8 text-sm text-muted-foreground">
-        These titles are not in the current catalogue.
+        These titles are not in the current catalog.
       </p>
     );
   }

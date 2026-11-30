@@ -11,11 +11,11 @@ const linkClass =
 const steps = [
   {
     title: "Pick your region",
-    body: "Availability differs by country. Choose yours once and the catalogue follows.",
+    body: "Availability differs by country. Choose yours once and the catalog follows.",
   },
   {
     title: "Choose your services",
-    body: "The catalogue narrows to the services you can actually use, with rental and purchase options called out.",
+    body: "The catalog narrows to the services you can actually use, with rental and purchase options called out.",
   },
   {
     title: "Keep what you like",
@@ -32,7 +32,7 @@ export default function About() {
             A calmer way to decide what to watch.
           </h1>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
-            OpenBingeBoard is a non-commercial catalogue of films and series
+            OpenBingeBoard is a non-commercial catalog of films and series
             available across the Nordic countries. Pick your country, choose
             your services, and see every option in one place, without opening
             five different apps.

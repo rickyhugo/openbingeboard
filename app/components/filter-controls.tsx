@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { CaretUpDown, Check, Checks } from "@phosphor-icons/react/dist/ssr";
+import { CaretUpDown, Check, SealCheck } from "@phosphor-icons/react/dist/ssr";
 import { cn } from "cn";
 import { ProviderLogo } from "~/components/provider-logo";
 import { Input } from "~/components/ui/input";
@@ -307,12 +307,10 @@ export function GenreSelect({
   genres,
   value,
   onChange,
-  side = "bottom",
 }: {
   genres: readonly GenreRow[];
   value: number | null;
   onChange: (genre: number | null) => void;
-  side?: "top" | "bottom";
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -352,7 +350,6 @@ export function GenreSelect({
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        side={side}
         aria-label="Genres"
         className="w-(--anchor-width) min-w-56 gap-1 p-0"
       >
@@ -595,12 +592,12 @@ export function ProviderPicker({
           myServicesActive && "bg-muted/60",
         )}
       >
-        <Checks weight="bold" className="size-3.5" />
+        <SealCheck weight="bold" className="size-3.5" />
         <span className="flex-1 text-left">My services</span>
         {myServicesActive ? <Check weight="bold" className="size-3.5" /> : null}
       </button>
 
-      <div className="max-h-64 space-y-0.5 overflow-y-auto border-t border-border/70 pt-1 pr-1">
+      <div className="space-y-0.5 border-t border-border/70 pt-1 pr-1">
         {providers.map((provider) => {
           const checked = value.includes(provider.id);
           return (

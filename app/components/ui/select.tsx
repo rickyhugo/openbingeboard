@@ -74,7 +74,9 @@ function SelectContent({
     "align" | "alignOffset" | "side" | "sideOffset" | "alignItemWithTrigger"
   >) {
   return (
-    <SelectPrimitive.Portal>
+    <SelectPrimitive.Portal
+      container={typeof document === "undefined" ? null : document.body}
+    >
       <SelectPrimitive.Positioner
         side={side}
         sideOffset={sideOffset}

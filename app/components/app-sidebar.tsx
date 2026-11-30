@@ -73,7 +73,7 @@ export function AppSidebar({
     ? (user.name || user.email || "?").slice(0, 1).toUpperCase()
     : "";
 
-  const isCatalogueActive = pathname === "/" || pathname.startsWith("/title");
+  const isCatalogActive = pathname === "/" || pathname.startsWith("/title");
   const isWatchedActive = pathname === "/library/watched";
   const isWantActive = pathname === "/library/want";
   const isServicesActive = pathname === "/services";
@@ -98,9 +98,9 @@ export function AppSidebar({
             <SidebarMenu className="gap-0.5">
               <NavItem
                 to="/"
-                active={isCatalogueActive}
+                active={isCatalogActive}
                 icon={<SquaresFour weight="bold" />}
-                label="Catalogue"
+                label="Catalog"
               />
             </SidebarMenu>
           </SidebarGroupContent>
@@ -165,7 +165,7 @@ export function AppSidebar({
               </SidebarMenu>
             ) : (
               <p className="px-2 py-1.5 text-[11px] leading-5 text-muted-foreground">
-                Save views from the catalogue filters.
+                Save views from the catalog filters.
               </p>
             )}
           </SidebarGroupContent>

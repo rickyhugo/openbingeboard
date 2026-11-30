@@ -29,8 +29,7 @@ export default function ProfilePreferences() {
         <h2 className="text-sm font-semibold">Saved views</h2>
         {profile.state.saved.length === 0 ? (
           <p className="mt-3 border border-dashed border-border bg-card/40 p-4 text-xs text-muted-foreground">
-            No saved views yet. Apply filters in the catalogue, then choose
-            Save.
+            No saved views yet. Apply filters in the catalog, then choose Save.
           </p>
         ) : (
           <ul className="mt-3 overflow-hidden border border-border bg-card">

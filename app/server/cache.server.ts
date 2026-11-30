@@ -3,7 +3,7 @@ interface CacheEntry {
   expiresAt: number;
 }
 
-// L1: per-isolate cache for public catalogue data. Values are settled before
+// L1: per-isolate cache for public catalog data. Values are settled before
 // they enter the map, so a request never awaits a promise created by another
 // request. Keep the number of entries bounded; Workers isolates are small.
 const store = new Map<string, CacheEntry>();

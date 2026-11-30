@@ -81,7 +81,7 @@ export function ProfileProvider({
 
   useEffect(() => {
     if (!hydrated || !user) return;
-    let cancelled = false;
+    let canceled = false;
     const versionAtFetch = countryVersion.current;
 
     fetch("/api/profile")
@@ -89,7 +89,7 @@ export function ProfileProvider({
         response.ok ? parseProfile(await response.json()) : null,
       )
       .then((server) => {
-        if (cancelled || !server) return;
+        if (canceled || !server) return;
         const local = parseProfile(window.localStorage.getItem(STORAGE_KEY));
         const firstSync =
           window.localStorage.getItem(LAST_USER_KEY) !== user.id;
@@ -104,7 +104,7 @@ export function ProfileProvider({
       .catch(() => {});
 
     return () => {
-      cancelled = true;
+      canceled = true;
     };
   }, [hydrated, user?.id]);
 

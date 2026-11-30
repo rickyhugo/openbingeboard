@@ -112,7 +112,7 @@ export default function Library({ loaderData }: Route.ComponentProps) {
                 to="/"
                 className={buttonVariants({ variant: "default", size: "sm" })}
               >
-                Browse catalogue
+                Browse catalog
               </Link>
             </div>
           </div>

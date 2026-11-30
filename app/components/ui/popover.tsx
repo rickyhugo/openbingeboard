@@ -23,7 +23,9 @@ function PopoverContent({
     "align" | "alignOffset" | "side" | "sideOffset"
   >) {
   return (
-    <PopoverPrimitive.Portal>
+    <PopoverPrimitive.Portal
+      container={typeof document === "undefined" ? null : document.body}
+    >
       <PopoverPrimitive.Positioner
         align={align}
         alignOffset={alignOffset}

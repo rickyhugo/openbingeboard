@@ -76,7 +76,7 @@ function ScoreBlock({
       {stats ? (
         <p className="mt-2 text-xs leading-5 text-muted-foreground">
           Higher than {stats.percentile}% of {stats.total} rated titles in this
-          catalogue.
+          catalog.
         </p>
       ) : null}
 
@@ -92,7 +92,7 @@ function ScoreBlock({
       {stats ? (
         <div className="mt-3 border-t border-border/70 pt-3">
           <p className="text-[10px] text-muted-foreground">
-            IMDb scores in this catalogue
+            IMDb scores in this catalog
           </p>
           <div className="mt-2 flex h-24 items-end gap-[2px]">
             {buckets.map((count, bucket) => (

@@ -183,7 +183,7 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
         to="/"
         className={"mt-5 " + buttonVariants({ variant: "outline", size: "sm" })}
       >
-        Back to the catalogue
+        Back to the catalog
       </Link>
       {stack && (
         <pre className="mt-6 w-full overflow-x-auto border p-4 text-xs">

@@ -67,7 +67,7 @@ controls (JustWatch/GitHub) or promote them to named saved views (Linear/Notion)
 - **Notion/GitHub** breadcrumbs (when present) are pure hierarchy: workspace → page →
   subpage, and repo → scope → item. Neither fabricates a "where you came from" trail.
 
-**Implication:** a title page needs _both_: a hierarchy trail (Catalogue → Films →
+**Implication:** a title page needs _both_: a hierarchy trail (Catalog → Films →
 Title when it reflects the current query) _and_ a referrer-aware "Back to results"
 chip when the user arrived from a filtered list.
 
@@ -108,7 +108,7 @@ chip when the user arrived from a filtered list.
 - **Landmarks** (https://www.w3.org/WAI/ARIA/apg/practices/landmark-regions/): if a
   page has multiple `<nav>`s (sidebar + breadcrumb), **each needs a unique
   `aria-label`**; don't include the word "navigation" in the label (avoids
-  "navigation navigation"). The sidebar should be a labelled navigation landmark;
+  "navigation navigation"). The sidebar should be a labeled navigation landmark;
   multiple same-purpose landmarks can share a label.
 - **Sidebar nav semantics:** the current item should be marked
   (`aria-current="page"` — shadcn's `isActive` prop is the visual half; wire the ARIA
@@ -116,7 +116,7 @@ chip when the user arrived from a filtered list.
   _not_ sit inside the navigation landmark — another structural argument for keeping
   them out of the nav region entirely.
 
-## 5. Return to previous context (undo/back in catalogue apps)
+## 5. Return to previous context (undo/back in catalog apps)
 
 - **Keep filters in the URL.** Linear encodes applied filters in the browser URL so
   any list is restorable and shareable (https://linear.app/docs/filters); the
@@ -129,7 +129,7 @@ chip when the user arrived from a filtered list.
   `location.key` (browser-like) or by `location.pathname` (restore the list position
   no matter how you return), plus `preventScrollReset` on links:
   https://reactrouter.com/api/components/ScrollRestoration. Keying list routes by
-  pathname while detail pages reset to top is exactly the catalogue behaviour.
+  pathname while detail pages reset to top is exactly the catalog behavior.
 - **Reorient, don't just relocate**: the strongest pattern marks the card you were
   viewing (outline + focus) after returning, so users don't re-scan the list
   (https://envydesign.jp/patterns/en/breadcrumb-back-to-results/).
@@ -145,12 +145,12 @@ Ranked by expected impact:
 1. **Purge filter links from the sidebar; move them into the results toolbar.**
    "Films", "Series", "Browse my services" become tabs/chips above the title grid
    (JustWatch's Watchbar + tabs, GitHub's list-level filter controls). The sidebar
-   then contains only true destinations: Catalogue, Library, Saved views, Services
+   then contains only true destinations: Catalog, Library, Saved views, Services
    (manage), About. Sources: §1 (JustWatch, GitHub, Linear).
 2. **Adopt Linear's two-tier model for saved views.** Keep a "Saved views" group as
    the _only_ sidebar section whose items carry query state — each is a named,
    favouritable view with its URL-encoded filters (they already are). Use
-   `SidebarMenuBadge` for result counts and a star/favourite mechanic if views
+   `SidebarMenuBadge` for result counts and a star/favorite mechanic if views
    proliferate. Sources: §1 (Linear, Notion).
 3. **Make every group in the sidebar semantically pure** (shadcn `SidebarGroup` per
    kind of thing): _Discover_ (all titles), _Your library_ (watched / want), _Views_,
@@ -162,8 +162,8 @@ Ranked by expected impact:
    exact URL. This fixes the hardcoded-trail problem without history-soup.
    Sources: §2, §5.
 5. **Make title-page breadcrumbs reflect the current query when available**:
-   `Catalogue / Films / Inception` when arrived via `?kind=movie`, falling back to
-   `Catalogue / Inception` on direct arrival — location-based, per W3C G65, and
+   `Catalog / Films / Inception` when arrived via `?kind=movie`, falling back to
+   `Catalog / Inception` on direct arrival — location-based, per W3C G65, and
    built from `BreadcrumbPage` (non-link last item) per shadcn docs. Sources: §2, §4.
 6. **Wire scroll restoration keyed by pathname for list routes** so returning from a
    title (by any path) restores the grid position; detail pages still open at top.
@@ -171,7 +171,7 @@ Ranked by expected impact:
 7. **Fix sidebar ARIA semantics**: `aria-label` the sidebar and breadcrumb
    landmarks distinctly, add `aria-current="page"` wherever `isActive` is set, and
    keep any remaining filter controls outside the navigation landmark. Sources: §4.
-8. **Follow Linear's 2026 chrome principle**: dim/de-emphasise the sidebar and let
+8. **Follow Linear's 2026 chrome principle**: dim/de-emphasize the sidebar and let
    the active view's header (title + active filter chips) carry orientation — so the
    sidebar never has to double as a filter surface again. Sources: §1
    (linear.app/now/behind-the-latest-design-refresh).
