@@ -379,6 +379,11 @@ function toTitle(
   fallbackPopularity: number,
 ): Title {
   const watch = detail["watch/providers"]?.results?.[region];
+  // TMDB omits the regional watch link for some titles, and the JustWatch
+  // scrape can miss a provider. Always keep a page to open.
+  const watchLink =
+    watch?.link ??
+    `https://www.themoviedb.org/${kind === "movie" ? "movie" : "tv"}/${detail.id}/watch?locale=${region}`;
   const offers: Offer[] = [];
 
   for (const monetization of MONETIZATIONS) {
@@ -391,7 +396,7 @@ function toTitle(
           priority: provider.display_priority,
         },
         monetization,
-        link: watch?.link ?? null,
+        link: watchLink,
       });
     }
   }
