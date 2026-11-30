@@ -259,14 +259,6 @@ export function FilterBar({
 
   const filtersBody = (
     <div className="space-y-5">
-      <section className="space-y-2">
-        <p className="eyebrow">Released</p>
-        <YearFilterSection
-          value={filterDraft.year}
-          onChange={(year) => updateFilterDraft({ year })}
-        />
-      </section>
-
       <section className="space-y-1.5">
         <p className="eyebrow">Genre</p>
         <GenreSelect
@@ -282,6 +274,14 @@ export function FilterBar({
         <AccessSelect
           value={filterDraft.monetization}
           onChange={(monetization) => updateFilterDraft({ monetization })}
+        />
+      </section>
+
+      <section className="space-y-2">
+        <p className="eyebrow">Released</p>
+        <YearFilterSection
+          value={filterDraft.year}
+          onChange={(year) => updateFilterDraft({ year })}
         />
       </section>
 
