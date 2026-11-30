@@ -312,11 +312,6 @@ function yearSpan(year: YearRange): string {
   return "";
 }
 
-export function yearTriggerLabel(year: YearRange): string {
-  if (!yearRangeActive(year)) return "Released";
-  return matchingYearPreset(year)?.label ?? yearSpan(year);
-}
-
 export function yearRangeLabel(year: YearRange): string | null {
   if (!yearRangeActive(year)) return null;
   return "Released " + yearSpan(year);

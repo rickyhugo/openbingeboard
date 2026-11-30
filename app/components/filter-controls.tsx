@@ -41,7 +41,7 @@ const ACCESS_ITEMS = (
   Object.entries(MONETIZATION_LABELS) as [Monetization, string][]
 ).map(([value, label]) => ({ value, label }));
 
-const SORT_ITEMS = SORTS.map((value) => ({
+export const SORT_ITEMS = SORTS.map((value) => ({
   value,
   label: SORT_LABELS[value],
 }));

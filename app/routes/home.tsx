@@ -231,7 +231,6 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         providers={providers}
         genres={genres}
         status={status}
-        resultCount={result.total}
       />
 
       <div

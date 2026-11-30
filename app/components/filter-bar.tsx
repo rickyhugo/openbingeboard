@@ -3,11 +3,12 @@ import { Link, useLocation, useNavigate } from "react-router";
 import {
   ArrowRight,
   BookmarkSimple,
-  CalendarBlank,
+  Check,
   FilmSlate,
   Funnel,
   MagnifyingGlass,
   PlayCircle,
+  SortAscending,
   SquaresFour,
   TelevisionSimple,
   X,
@@ -18,6 +19,7 @@ import {
   GenreSelect,
   ProviderPicker,
   RatingFilterSection,
+  SORT_ITEMS,
   SortSelect,
   YearFilterSection,
 } from "~/components/filter-controls";
@@ -32,6 +34,7 @@ import {
 } from "~/components/ui/popover";
 import {
   Sheet,
+  SheetClose,
   SheetContent,
   SheetTitle,
   SheetTrigger,
@@ -40,14 +43,11 @@ import { useIsMobile } from "~/hooks/use-mobile";
 import {
   activeFilterCount,
   clearFilters,
-  DEFAULT_FILTERS,
   EMPTY_YEAR,
   MONETIZATION_LABELS,
   ratingRangeLabel,
   toSearchParams,
-  yearRangeActive,
   yearRangeLabel,
-  yearTriggerLabel,
   type Filters,
 } from "~/lib/filters";
 import type { GenreRow } from "~/server/extras.server";
@@ -77,7 +77,6 @@ function ResponsiveSurface({
   onOpenChange,
   trigger,
   title,
-  onDone,
   header,
   footer,
   sheetFooter,
@@ -89,7 +88,6 @@ function ResponsiveSurface({
   onOpenChange: (open: boolean) => void;
   trigger: ReactElement;
   title: string;
-  onDone: () => void;
   header?: ReactNode;
   footer?: ReactNode;
   sheetFooter?: ReactNode;
@@ -100,9 +98,12 @@ function ResponsiveSurface({
     return (
       <Popover open={open} onOpenChange={onOpenChange}>
         <PopoverTrigger render={trigger} />
-        <PopoverContent align="start" className={className}>
+        <PopoverContent
+          align="start"
+          className={cn("max-h-[calc(100dvh-2rem)]", className)}
+        >
           {header}
-          {children}
+          <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
           {footer}
         </PopoverContent>
       </Popover>
@@ -119,13 +120,10 @@ function ResponsiveSurface({
       >
         <div className={MOBILE_SHEET_HEADER}>
           <SheetTitle>{title}</SheetTitle>
-          <button
-            type="button"
-            onClick={onDone}
-            className="text-[11px] font-medium text-muted-foreground hover:text-foreground"
-          >
-            Done
-          </button>
+          <SheetClose render={<Button variant="ghost" size="icon-sm" />}>
+            <X weight="bold" />
+            <span className="sr-only">Close</span>
+          </SheetClose>
         </div>
         <div className={MOBILE_SHEET_BODY}>{children}</div>
         {sheetFooter ? (
@@ -141,13 +139,11 @@ export function FilterBar({
   providers,
   genres,
   status,
-  resultCount,
 }: {
   filters: Filters;
   providers: readonly ProviderRow[];
   genres: readonly GenreRow[];
   status?: SearchStatus;
-  resultCount: number;
 }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -156,17 +152,13 @@ export function FilterBar({
   const [query, setQuery] = useState(filters.q);
   const [viewName, setViewName] = useState("");
   const [saveOpen, setSaveOpen] = useState(false);
+  const [sortOpen, setSortOpen] = useState(false);
   const [servicesOpen, setServicesOpen] = useState(false);
   const [serviceDraft, setServiceDraft] = useState(filters.providers);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [releasedOpen, setReleasedOpen] = useState(false);
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [draft, setDraft] = useState<Filters>(filters);
+  const [filterDraft, setFilterDraft] = useState<Filters>(filters);
 
   useEffect(() => setQuery(filters.q), [filters.q]);
-  useEffect(() => {
-    setServiceDraft(filters.providers);
-  }, [filters.providers.join(",")]);
 
   function apply(patch: Partial<Filters>) {
     const search = toSearchParams(filters, { ...patch, page: 1 }).toString();
@@ -178,8 +170,13 @@ export function FilterBar({
     setServicesOpen(false);
   }
 
-  function updateDraft(patch: Partial<Filters>) {
-    setDraft((current) => ({ ...current, ...patch, page: 1 }));
+  function applyFilters() {
+    apply(filterDraft);
+    setFiltersOpen(false);
+  }
+
+  function updateFilterDraft(patch: Partial<Filters>) {
+    setFilterDraft((current) => ({ ...current, ...patch, page: 1 }));
   }
 
   const filterCount = activeFilterCount(filters);
@@ -260,20 +257,57 @@ export function FilterBar({
     </button>
   );
 
-  const releasedTrigger = (
-    <button
-      type="button"
-      title="Released"
-      aria-label="Filter by release year"
-      className={cn(
-        buttonVariants({ variant: "outline", size: "default" }),
-        "max-w-[8.5rem] px-2 sm:px-2.5",
-        yearRangeActive(filters.year) && "border-foreground/40 bg-muted",
-      )}
-    >
-      <CalendarBlank weight="bold" />
-      <span className="truncate">{yearTriggerLabel(filters.year)}</span>
-    </button>
+  const filtersBody = (
+    <div className="space-y-5">
+      <section className="space-y-2">
+        <p className="eyebrow">Released</p>
+        <YearFilterSection
+          value={filterDraft.year}
+          onChange={(year) => updateFilterDraft({ year })}
+        />
+      </section>
+
+      <section className="space-y-1.5">
+        <p className="eyebrow">Genre</p>
+        <GenreSelect
+          genres={genres}
+          value={filterDraft.genre}
+          onChange={(genre) => updateFilterDraft({ genre })}
+          side={isMobile ? "top" : "bottom"}
+        />
+      </section>
+
+      <section className="space-y-1.5">
+        <p className="eyebrow">Access</p>
+        <AccessSelect
+          value={filterDraft.monetization}
+          onChange={(monetization) => updateFilterDraft({ monetization })}
+        />
+      </section>
+
+      <section className="space-y-2">
+        <p className="eyebrow">IMDb rating</p>
+        <RatingFilterSection
+          value={filterDraft}
+          onChange={(rating) => updateFilterDraft(rating)}
+        />
+      </section>
+    </div>
+  );
+
+  const filtersFooter = (
+    <div className="flex items-center justify-between gap-2">
+      <Button
+        type="button"
+        variant="ghost"
+        onClick={() => setFilterDraft((current) => clearFilters(current))}
+      >
+        Reset all
+      </Button>
+      <Button type="button" onClick={applyFilters}>
+        Apply filters
+      </Button>
+    </div>
   );
 
   return (
@@ -349,26 +383,21 @@ export function FilterBar({
             open={servicesOpen}
             onOpenChange={(open) => {
               setServicesOpen(open);
-              if (open && isMobile) setServiceDraft(filters.providers);
+              if (open) setServiceDraft(filters.providers);
             }}
             trigger={servicesTrigger}
             title="Services"
-            onDone={applyServices}
-            header={
-              <div className="flex items-baseline justify-between gap-2">
-                <PopoverTitle>Services</PopoverTitle>
-                <button
-                  type="button"
-                  onClick={() => setServiceDraft([])}
-                  className="text-[11px] text-muted-foreground hover:text-foreground"
-                >
-                  Clear
-                </button>
-              </div>
-            }
+            header={<PopoverTitle>Services</PopoverTitle>}
             footer={
-              <div className="flex items-center justify-end border-t border-border/70 pt-2.5">
-                <Button type="button" size="sm" onClick={applyServices}>
+              <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-2.5">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setServiceDraft([])}
+                >
+                  Reset
+                </Button>
+                <Button type="button" onClick={applyServices}>
                   Apply
                 </Button>
               </div>
@@ -390,215 +419,41 @@ export function FilterBar({
 
           <ResponsiveSurface
             mobile={isMobile}
-            open={releasedOpen}
-            onOpenChange={setReleasedOpen}
-            trigger={releasedTrigger}
-            title="Released"
-            onDone={() => setReleasedOpen(false)}
-          >
-            <YearFilterSection
-              value={filters.year}
-              onChange={(year) => apply({ year })}
-            />
-          </ResponsiveSurface>
-
-          <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
-            <PopoverTrigger
-              type="button"
-              title="Filters"
-              aria-label="Filters"
-              className={cn(
-                buttonVariants({ variant: "outline", size: "default" }),
-                "hidden px-2 md:inline-flex md:px-2.5",
-              )}
-            >
-              <Funnel weight="bold" />
-              <span className="hidden sm:inline">Filters</span>
-              {filterCount > 0 && (
-                <span className="grid size-4 place-items-center bg-foreground font-mono text-[10px] font-semibold text-background">
-                  {filterCount}
-                </span>
-              )}
-            </PopoverTrigger>
-            <PopoverContent
-              align="start"
-              className="w-80 max-w-[calc(100vw-2rem)]"
-            >
-              <div className="space-y-1.5">
-                <span className="text-[11px] font-medium text-muted-foreground">
-                  Genre
-                </span>
-                <GenreSelect
-                  genres={genres}
-                  value={filters.genre}
-                  onChange={(genre) => apply({ genre })}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <span className="text-[11px] font-medium text-muted-foreground">
-                  Access
-                </span>
-                <AccessSelect
-                  value={filters.monetization}
-                  onChange={(monetization) => apply({ monetization })}
-                />
-              </div>
-              <section className="space-y-2">
-                <p className="eyebrow">IMDb rating</p>
-                <RatingFilterSection
-                  value={filters}
-                  onChange={(rating) => apply(rating)}
-                />
-              </section>
-              <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-2.5">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    navigate("/");
-                    setFiltersOpen(false);
-                    setSheetOpen(false);
-                  }}
-                >
-                  Reset all
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => setFiltersOpen(false)}
-                >
-                  Done
-                </Button>
-              </div>
-            </PopoverContent>
-          </Popover>
-
-          <Sheet
-            open={sheetOpen}
+            open={filtersOpen}
             onOpenChange={(open) => {
-              setSheetOpen(open);
-              if (open) setDraft(filters);
+              setFiltersOpen(open);
+              if (open) setFilterDraft(filters);
             }}
+            trigger={
+              <button
+                type="button"
+                title="Filters"
+                aria-label="Filters"
+                className={cn(
+                  buttonVariants({ variant: "outline", size: "default" }),
+                  "px-2 md:px-2.5",
+                )}
+              >
+                <Funnel weight="bold" />
+                <span className="hidden md:inline">Filters</span>
+                {filterCount > 0 && (
+                  <span className="grid size-4 place-items-center bg-foreground font-mono text-[10px] font-semibold text-background">
+                    {filterCount}
+                  </span>
+                )}
+              </button>
+            }
+            title="Filters"
+            footer={
+              <div className="border-t border-border/70 pt-2.5">
+                {filtersFooter}
+              </div>
+            }
+            sheetFooter={filtersFooter}
+            className="w-80 max-w-[calc(100vw-2rem)]"
           >
-            <SheetTrigger
-              type="button"
-              title="Filters"
-              aria-label="Filters"
-              className={cn(
-                buttonVariants({ variant: "outline", size: "default" }),
-                "px-2 md:hidden",
-              )}
-            >
-              <Funnel weight="bold" />
-              {filterCount > 0 && (
-                <span className="grid size-4 place-items-center bg-foreground font-mono text-[10px] font-semibold text-background">
-                  {filterCount}
-                </span>
-              )}
-            </SheetTrigger>
-            <SheetContent
-              side="bottom"
-              showCloseButton={false}
-              className={MOBILE_SHEET}
-            >
-              <div className={MOBILE_SHEET_HEADER}>
-                <SheetTitle>Filters</SheetTitle>
-                <button
-                  type="button"
-                  onClick={() => setDraft(DEFAULT_FILTERS)}
-                  className="text-[11px] font-medium text-muted-foreground hover:text-foreground"
-                >
-                  Clear all
-                </button>
-              </div>
-
-              <div className={MOBILE_SHEET_BODY}>
-                <div className="space-y-5">
-                  <section className="space-y-2">
-                    <p className="eyebrow">Released</p>
-                    <YearFilterSection
-                      value={draft.year}
-                      onChange={(year) => updateDraft({ year })}
-                    />
-                  </section>
-
-                  <section className="space-y-1.5">
-                    <p className="eyebrow">Genre</p>
-                    <GenreSelect
-                      genres={genres}
-                      value={draft.genre}
-                      onChange={(genre) => updateDraft({ genre })}
-                      side="top"
-                    />
-                  </section>
-
-                  <div className="space-y-1.5">
-                    <span className="text-[11px] font-medium text-muted-foreground">
-                      Access
-                    </span>
-                    <AccessSelect
-                      value={draft.monetization}
-                      onChange={(monetization) => updateDraft({ monetization })}
-                    />
-                  </div>
-
-                  <section className="space-y-2">
-                    <p className="eyebrow">IMDb rating</p>
-                    <RatingFilterSection
-                      value={draft}
-                      onChange={(rating) => updateDraft(rating)}
-                    />
-                  </section>
-
-                  <section className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <p className="eyebrow">Services</p>
-                      {draft.providers.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => updateDraft({ providers: [] })}
-                          className="text-[11px] text-muted-foreground hover:text-foreground"
-                        >
-                          Clear
-                        </button>
-                      )}
-                    </div>
-                    <ProviderPicker
-                      providers={providers}
-                      myServices={myServices}
-                      value={draft.providers}
-                      onChange={(nextProviders) =>
-                        updateDraft({ providers: nextProviders })
-                      }
-                    />
-                  </section>
-
-                  <section className="space-y-1.5">
-                    <p className="eyebrow">Sort</p>
-                    <SortSelect
-                      value={draft.sort}
-                      onChange={(sort) => updateDraft({ sort })}
-                      className="w-full"
-                    />
-                  </section>
-                </div>
-              </div>
-
-              <div className={MOBILE_SHEET_FOOTER}>
-                <Button
-                  type="button"
-                  className="w-full"
-                  onClick={() => {
-                    apply(draft);
-                    setSheetOpen(false);
-                  }}
-                >
-                  Show {resultCount} {resultCount === 1 ? "result" : "results"}
-                </Button>
-              </div>
-            </SheetContent>
-          </Sheet>
+            {filtersBody}
+          </ResponsiveSurface>
 
           <div className="hidden sm:block">
             <SortSelect
@@ -606,6 +461,48 @@ export function FilterBar({
               onChange={(sort) => apply({ sort })}
             />
           </div>
+
+          <Sheet open={sortOpen} onOpenChange={setSortOpen}>
+            <SheetTrigger
+              type="button"
+              title="Sort order"
+              aria-label="Sort order"
+              className={cn(
+                buttonVariants({ variant: "outline", size: "default" }),
+                "px-2 sm:hidden",
+              )}
+            >
+              <SortAscending weight="bold" />
+            </SheetTrigger>
+            <SheetContent side="bottom" className={MOBILE_SHEET}>
+              <div className={MOBILE_SHEET_HEADER}>
+                <SheetTitle>Sort</SheetTitle>
+              </div>
+              <div className={MOBILE_SHEET_BODY}>
+                {SORT_ITEMS.map((item) => (
+                  <button
+                    key={item.value}
+                    type="button"
+                    onClick={() => {
+                      apply({ sort: item.value });
+                      setSortOpen(false);
+                    }}
+                    className={cn(
+                      "flex w-full items-center justify-between border-b border-border/60 py-3 text-left text-sm last:border-b-0",
+                      filters.sort === item.value
+                        ? "font-medium text-foreground"
+                        : "text-muted-foreground",
+                    )}
+                  >
+                    {item.label}
+                    {filters.sort === item.value ? (
+                      <Check weight="bold" className="size-4" />
+                    ) : null}
+                  </button>
+                ))}
+              </div>
+            </SheetContent>
+          </Sheet>
 
           <Popover open={saveOpen} onOpenChange={setSaveOpen}>
             <PopoverTrigger
