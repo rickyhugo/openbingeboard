@@ -87,9 +87,6 @@ function ScoreBlock({
             style={{ width: percent + "%" }}
           />
         </div>
-        <p className="mt-1 font-mono text-[10px] text-muted-foreground">
-          Out of {rating.scale}.
-        </p>
       </div>
 
       {stats ? (
