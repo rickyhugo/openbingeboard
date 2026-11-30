@@ -192,14 +192,12 @@ export const listTitles = (region: string, filters: Filters) =>
       );
     }
 
-    if (filters.decade !== null) {
-      conditions.push(
-        sql`t.year >= ${filters.decade} AND t.year < ${filters.decade + 10}`,
-      );
+    if (filters.year.from !== null) {
+      conditions.push(sql`t.year >= ${filters.year.from}`);
     }
 
-    if (filters.yearFrom !== null) {
-      conditions.push(sql`t.year >= ${filters.yearFrom}`);
+    if (filters.year.to !== null) {
+      conditions.push(sql`t.year <= ${filters.year.to}`);
     }
 
     if (filters.minRating > 0) {

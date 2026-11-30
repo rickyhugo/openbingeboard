@@ -1,0 +1,349 @@
+import { Check, Checks } from "@phosphor-icons/react/dist/ssr";
+import { cn } from "cn";
+import { ProviderLogo } from "~/components/provider-logo";
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "~/components/ui/combobox";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "~/components/ui/select";
+import {
+  MONETIZATION_LABELS,
+  SORT_LABELS,
+  SORTS,
+  YEAR_PRESETS,
+  YEAR_SELECT_ITEMS,
+  type Monetization,
+  type Sort,
+  type YearRange,
+} from "~/lib/filters";
+import type { GenreRow } from "~/server/extras.server";
+import type { ProviderRow } from "~/server/queries.server";
+
+const RATING_OPTIONS = [9, 8, 7, 6];
+
+const ACCESS_ITEMS = (
+  Object.entries(MONETIZATION_LABELS) as [Monetization, string][]
+).map(([value, label]) => ({ value, label }));
+
+const RATING_ITEMS = [
+  { value: "0", label: "Any rating" },
+  ...RATING_OPTIONS.map((rating) => ({
+    value: String(rating),
+    label: "IMDb " + rating + "+",
+  })),
+];
+
+const SORT_ITEMS = SORTS.map((value) => ({
+  value,
+  label: SORT_LABELS[value],
+}));
+
+export function YearPresetList({
+  value,
+  onChange,
+}: {
+  value: YearRange;
+  onChange: (year: YearRange) => void;
+}) {
+  return (
+    <div className="space-y-0.5">
+      {YEAR_PRESETS.map((preset) => {
+        const active =
+          preset.range.from === value.from && preset.range.to === value.to;
+        return (
+          <button
+            key={preset.label}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onChange(preset.range)}
+            className={cn(
+              "flex h-7 w-full items-center justify-between px-2 text-left text-xs transition-colors hover:bg-muted",
+              active && "bg-muted/60",
+            )}
+          >
+            <span>{preset.label}</span>
+            {active ? <Check weight="bold" className="size-3.5" /> : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function YearRangeFields({
+  value,
+  onChange,
+}: {
+  value: YearRange;
+  onChange: (year: YearRange) => void;
+}) {
+  function setFrom(raw: string) {
+    const from = raw === "any" ? null : Number(raw);
+    const to =
+      from !== null && value.to !== null && from > value.to ? from : value.to;
+    onChange({ from, to });
+  }
+
+  function setTo(raw: string) {
+    const to = raw === "any" ? null : Number(raw);
+    const from =
+      to !== null && value.from !== null && value.from > to ? to : value.from;
+    onChange({ from, to });
+  }
+
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <label className="space-y-1">
+        <span className="text-[11px] font-medium text-muted-foreground">
+          From
+        </span>
+        <Select
+          value={value.from === null ? "any" : String(value.from)}
+          onValueChange={(next) => setFrom(String(next))}
+          items={YEAR_SELECT_ITEMS}
+        >
+          <SelectTrigger className="w-full" aria-label="Released from year">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {YEAR_SELECT_ITEMS.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </label>
+
+      <label className="space-y-1">
+        <span className="text-[11px] font-medium text-muted-foreground">
+          To
+        </span>
+        <Select
+          value={value.to === null ? "any" : String(value.to)}
+          onValueChange={(next) => setTo(String(next))}
+          items={YEAR_SELECT_ITEMS}
+        >
+          <SelectTrigger className="w-full" aria-label="Released to year">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {YEAR_SELECT_ITEMS.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </label>
+    </div>
+  );
+}
+
+export function GenreCombobox({
+  genres,
+  value,
+  onChange,
+  side = "bottom",
+}: {
+  genres: readonly GenreRow[];
+  value: number | null;
+  onChange: (genre: number | null) => void;
+  side?: "top" | "bottom";
+}) {
+  const selected = genres.find((genre) => genre.id === value) ?? null;
+
+  return (
+    <Combobox
+      items={genres}
+      value={selected}
+      onValueChange={(genre) => onChange(genre?.id ?? null)}
+      itemToStringLabel={(genre) => genre.name}
+      isItemEqualToValue={(left, right) => left.id === right.id}
+      autoHighlight
+    >
+      <ComboboxInput placeholder="All genres" aria-label="Genre" />
+      <ComboboxContent side={side}>
+        <ComboboxEmpty>No genres found.</ComboboxEmpty>
+        <ComboboxList>
+          {(genre: GenreRow) => (
+            <ComboboxItem key={genre.id} value={genre}>
+              {genre.name}
+            </ComboboxItem>
+          )}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
+  );
+}
+
+export function AccessSelect({
+  value,
+  onChange,
+}: {
+  value: Monetization;
+  onChange: (value: Monetization) => void;
+}) {
+  return (
+    <Select
+      value={value}
+      onValueChange={(next) => onChange(next as Monetization)}
+      items={ACCESS_ITEMS}
+    >
+      <SelectTrigger className="w-full" aria-label="How to watch">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {ACCESS_ITEMS.map((item) => (
+          <SelectItem key={item.value} value={item.value}>
+            {item.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+export function RatingSelect({
+  value,
+  onChange,
+}: {
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <Select
+      value={String(value)}
+      onValueChange={(next) => onChange(Number(next))}
+      items={RATING_ITEMS}
+    >
+      <SelectTrigger className="w-full" aria-label="Minimum IMDb rating">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {RATING_ITEMS.map((item) => (
+          <SelectItem key={item.value} value={item.value}>
+            {item.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+export function SortSelect({
+  value,
+  onChange,
+  className,
+}: {
+  value: Sort;
+  onChange: (value: Sort) => void;
+  className?: string;
+}) {
+  return (
+    <Select
+      value={value}
+      onValueChange={(next) => onChange(next as Sort)}
+      items={SORT_ITEMS}
+    >
+      <SelectTrigger
+        className={cn("w-auto", className)}
+        aria-label="Sort order"
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {SORT_ITEMS.map((item) => (
+          <SelectItem key={item.value} value={item.value}>
+            {item.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+export function ProviderPicker({
+  providers,
+  myServices,
+  value,
+  onChange,
+}: {
+  providers: readonly ProviderRow[];
+  myServices: readonly number[];
+  value: readonly number[];
+  onChange: (providers: number[]) => void;
+}) {
+  const myServicesActive =
+    myServices.length > 0 &&
+    value.length === myServices.length &&
+    myServices.every((id) => value.includes(id));
+
+  return (
+    <div className="space-y-1">
+      <button
+        type="button"
+        disabled={myServices.length === 0}
+        title={
+          myServices.length === 0
+            ? "Choose services first"
+            : "Show only the services you checked"
+        }
+        aria-pressed={myServicesActive}
+        onClick={() => onChange(myServicesActive ? [] : [...myServices])}
+        className={cn(
+          "flex w-full items-center gap-2 px-2 py-1.5 text-xs transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-50",
+          myServicesActive && "bg-muted/60",
+        )}
+      >
+        <Checks weight="bold" className="size-3.5" />
+        <span className="flex-1 text-left">My services</span>
+        {myServicesActive ? <Check weight="bold" className="size-3.5" /> : null}
+      </button>
+
+      <div className="max-h-64 space-y-0.5 overflow-y-auto border-t border-border/70 pt-1 pr-1">
+        {providers.map((provider) => {
+          const checked = value.includes(provider.id);
+          return (
+            <label
+              key={provider.id}
+              className={cn(
+                "flex cursor-pointer items-center gap-2 px-2 py-1.5 text-xs transition-colors hover:bg-muted",
+                checked && "bg-muted/60",
+              )}
+            >
+              <input
+                type="checkbox"
+                className="size-3.5 accent-foreground"
+                checked={checked}
+                onChange={() =>
+                  onChange(
+                    checked
+                      ? value.filter((id) => id !== provider.id)
+                      : [...value, provider.id],
+                  )
+                }
+              />
+              <ProviderLogo
+                path={provider.logoPath}
+                name={provider.name}
+                className="h-5 w-5"
+              />
+              <span className="truncate">{provider.name}</span>
+            </label>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

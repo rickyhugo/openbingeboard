@@ -9,8 +9,8 @@ interface SearchBody {
   services?: unknown;
   kind?: unknown;
   minRating?: unknown;
-  decade?: unknown;
   yearFrom?: unknown;
+  yearTo?: unknown;
   genre?: unknown;
   monetization?: unknown;
   reference?: unknown;
@@ -77,21 +77,20 @@ export async function action({ request }: Route.ActionArgs) {
       ? body.minRating
       : 0;
 
-  const decade =
-    typeof body.decade === "number" &&
-    Number.isInteger(body.decade) &&
-    body.decade >= 1900 &&
-    body.decade <= 2030 &&
-    body.decade % 10 === 0
-      ? body.decade
-      : undefined;
-
   const yearFrom =
     typeof body.yearFrom === "number" &&
     Number.isInteger(body.yearFrom) &&
     body.yearFrom >= 1900 &&
-    body.yearFrom <= 2030
+    body.yearFrom <= 2100
       ? body.yearFrom
+      : undefined;
+
+  const yearTo =
+    typeof body.yearTo === "number" &&
+    Number.isInteger(body.yearTo) &&
+    body.yearTo >= 1900 &&
+    body.yearTo <= 2100
+      ? body.yearTo
       : undefined;
 
   const genre =
@@ -121,8 +120,8 @@ export async function action({ request }: Route.ActionArgs) {
       kind,
       limit: 18,
       minRating,
-      decade,
       yearFrom,
+      yearTo,
       genre,
       monetization,
       reference,

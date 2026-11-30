@@ -15,9 +15,11 @@ import { countryFromRequest } from "~/lib/country.server";
 import type { SearchStatus } from "~/components/filter-bar";
 import { countryName } from "~/lib/countries";
 import {
+  clearFilters,
   hasActiveFilters,
   parseFilters,
   toSearchParams,
+  yearRangeActive,
   type Filters,
 } from "~/lib/filters";
 import { cached } from "~/server/cache.server";
@@ -95,7 +97,10 @@ function pageHref(filters: Filters, page: number): string {
 
 export default function Home({ loaderData }: Route.ComponentProps) {
   const { filters, country, providers, genres, result } = loaderData;
-  const active = hasActiveFilters(filters);
+  const active =
+    hasActiveFilters(filters) || filters.q !== "" || filters.kind !== "all";
+  const cleared = toSearchParams(clearFilters(filters)).toString();
+  const clearFiltersHref = cleared ? "/?" + cleared : "/";
   const location = useLocation();
   const scrollerRef = useRef<HTMLDivElement>(null);
 
@@ -124,6 +129,15 @@ export default function Home({ loaderData }: Route.ComponentProps) {
 
   const q = new URLSearchParams(location.search).get("q")?.trim() ?? "";
   const constraints = parseQueryConstraints(q);
+  const constraintYear =
+    constraints.decade !== undefined
+      ? { from: constraints.decade, to: constraints.decade + 9 }
+      : { from: null, to: null };
+  // A visible year filter wins over a year mentioned in the prompt, matching
+  // how the explicit kind control wins over kind words in the prompt.
+  const semanticYear = yearRangeActive(filters.year)
+    ? filters.year
+    : constraintYear;
 
   // A query reads like a description when it names a title, carries
   // constraints, or is long enough. Few keyword results also trigger
@@ -176,8 +190,8 @@ export default function Home({ loaderData }: Route.ComponentProps) {
             dim: EMBEDDING_MODEL.dim,
             kind: filters.kind !== "all" ? filters.kind : constraints.kind,
             minRating: Math.max(constraints.minRating, filters.minRating),
-            decade: constraints.decade ?? filters.decade ?? undefined,
-            yearFrom: filters.yearFrom ?? undefined,
+            yearFrom: semanticYear.from ?? undefined,
+            yearTo: semanticYear.to ?? undefined,
             genre: filters.genre ?? undefined,
             monetization:
               filters.monetization !== "all" ? filters.monetization : undefined,
@@ -218,6 +232,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         providers={providers}
         genres={genres}
         status={status}
+        resultCount={result.total}
       />
 
       <div
@@ -263,10 +278,10 @@ export default function Home({ loaderData }: Route.ComponentProps) {
                   </p>
                 </div>
                 <Link
-                  to="/"
+                  to={hasActiveFilters(filters) ? clearFiltersHref : "/"}
                   className={buttonVariants({ variant: "outline", size: "sm" })}
                 >
-                  Clear filters
+                  {hasActiveFilters(filters) ? "Clear filters" : "Start over"}
                 </Link>
               </div>
             )

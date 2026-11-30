@@ -3,8 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router";
 import {
   ArrowRight,
   BookmarkSimple,
-  CaretDown,
-  Checks,
+  CalendarBlank,
   FilmSlate,
   Funnel,
   MagnifyingGlass,
@@ -14,39 +13,44 @@ import {
   X,
 } from "@phosphor-icons/react/dist/ssr";
 import { cn } from "cn";
+import {
+  AccessSelect,
+  GenreCombobox,
+  ProviderPicker,
+  RatingSelect,
+  SortSelect,
+  YearPresetList,
+  YearRangeFields,
+} from "~/components/filter-controls";
 import { useProfile } from "~/components/profile-provider";
 import { Button, buttonVariants } from "~/components/ui/button";
-import { ProviderLogo } from "~/components/provider-logo";
 import { Input } from "~/components/ui/input";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "~/components/ui/tooltip";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "~/components/ui/native-select";
 import {
   Popover,
   PopoverContent,
+  PopoverTitle,
   PopoverTrigger,
 } from "~/components/ui/popover";
 import {
-  DECADES,
-  hasActiveFilters,
-  YEAR_FROM_OPTIONS,
-  KIND_LABELS,
+  Sheet,
+  SheetContent,
+  SheetTitle,
+  SheetTrigger,
+} from "~/components/ui/sheet";
+import {
+  activeFilterCount,
+  clearFilters,
+  DEFAULT_FILTERS,
+  EMPTY_YEAR,
   MONETIZATION_LABELS,
-  SORT_LABELS,
   toSearchParams,
+  yearRangeActive,
+  yearRangeLabel,
+  yearTriggerLabel,
   type Filters,
 } from "~/lib/filters";
 import type { GenreRow } from "~/server/extras.server";
 import type { ProviderRow } from "~/server/queries.server";
-
-const RATING_OPTIONS = [9, 8, 7, 6];
 
 export type SearchStatus =
   | { kind: "refining" }
@@ -63,11 +67,13 @@ export function FilterBar({
   providers,
   genres,
   status,
+  resultCount,
 }: {
   filters: Filters;
   providers: readonly ProviderRow[];
   genres: readonly GenreRow[];
   status?: SearchStatus;
+  resultCount: number;
 }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -77,7 +83,10 @@ export function FilterBar({
   const [saveOpen, setSaveOpen] = useState(false);
   const [servicesOpen, setServicesOpen] = useState(false);
   const [serviceDraft, setServiceDraft] = useState(filters.providers);
-  const [moreOpen, setMoreOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [releasedOpen, setReleasedOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [draft, setDraft] = useState<Filters>(filters);
 
   useEffect(() => setQuery(filters.q), [filters.q]);
   useEffect(() => {
@@ -90,6 +99,27 @@ export function FilterBar({
     navigate(search ? "/?" + search : "/");
   }
 
+  function applyDraft() {
+    apply(draft);
+    setSheetOpen(false);
+  }
+
+  function resetAll() {
+    navigate("/");
+    setFiltersOpen(false);
+    setSheetOpen(false);
+  }
+
+  function clearAllFilters() {
+    const params = toSearchParams(clearFilters(filters));
+    const search = params.toString();
+    navigate(search ? "/?" + search : "/");
+  }
+
+  function updateDraft(patch: Partial<Filters>) {
+    setDraft((current) => ({ ...current, ...patch, page: 1 }));
+  }
+
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     apply({ q: query });
@@ -100,12 +130,8 @@ export function FilterBar({
   const genreName = (id: number) =>
     genres.find((genre) => genre.id === id)?.name ?? String(id);
 
-  const advancedCount =
-    (filters.genre !== null ? 1 : 0) +
-    (filters.decade !== null ? 1 : 0) +
-    (filters.yearFrom !== null ? 1 : 0) +
-    (filters.monetization !== "all" ? 1 : 0) +
-    (filters.minRating > 0 ? 1 : 0);
+  const filterCount = activeFilterCount(filters);
+  const yearActive = yearRangeActive(filters.year);
 
   // "My services" preset: the services the user checked on their profile.
   const myServices = state.services.filter((id) =>
@@ -117,9 +143,38 @@ export function FilterBar({
     filters.providers.length === myServices.length &&
     myServices.every((id) => filters.providers.includes(id));
 
+  const servicesLabel = myServicesActive
+    ? "My services"
+    : filters.providers.length === 0
+      ? "All services"
+      : filters.providers.length +
+        (filters.providers.length === 1 ? " service" : " services");
+
   const chips: { key: string; label: string; clear: Partial<Filters> }[] = [];
-  if (filters.q) {
-    chips.push({ key: "q", label: "Search: " + filters.q, clear: { q: "" } });
+  const yearLabel = yearRangeLabel(filters.year);
+  if (yearLabel) {
+    chips.push({ key: "year", label: yearLabel, clear: { year: EMPTY_YEAR } });
+  }
+  if (filters.minRating > 0) {
+    chips.push({
+      key: "rating",
+      label: "IMDb " + filters.minRating + "+",
+      clear: { minRating: 0 },
+    });
+  }
+  if (filters.genre !== null) {
+    chips.push({
+      key: "genre",
+      label: "Genre: " + genreName(filters.genre),
+      clear: { genre: null },
+    });
+  }
+  if (filters.monetization !== "all") {
+    chips.push({
+      key: "monetization",
+      label: MONETIZATION_LABELS[filters.monetization],
+      clear: { monetization: "all" },
+    });
   }
   for (const id of filters.providers) {
     chips.push({
@@ -130,51 +185,9 @@ export function FilterBar({
       },
     });
   }
-  if (filters.genre) {
-    chips.push({
-      key: "genre",
-      label: genreName(filters.genre),
-      clear: { genre: null },
-    });
-  }
-  if (filters.decade) {
-    chips.push({
-      key: "decade",
-      label: filters.decade + "s",
-      clear: { decade: null },
-    });
-  }
-  if (filters.yearFrom) {
-    chips.push({
-      key: "yearFrom",
-      label: "From " + filters.yearFrom,
-      clear: { yearFrom: null },
-    });
-  }
-  if (filters.monetization !== "all") {
-    chips.push({
-      key: "monetization",
-      label: MONETIZATION_LABELS[filters.monetization],
-      clear: { monetization: "all" },
-    });
-  }
-  if (filters.kind !== "all") {
-    chips.push({
-      key: "kind",
-      label: KIND_LABELS[filters.kind],
-      clear: { kind: "all" },
-    });
-  }
-  if (filters.minRating > 0) {
-    chips.push({
-      key: "rating",
-      label: "IMDb " + filters.minRating + "+",
-      clear: { minRating: 0 },
-    });
-  }
 
   return (
-    <div className="z-30 shrink-0 border-b border-border/70 bg-background/85 backdrop-blur-xl">
+    <div className="z-30 shrink-0 border-b border-border/70 bg-card/85 backdrop-blur-xl">
       <div className="mx-auto max-w-7xl px-4 py-3">
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <form
@@ -238,67 +251,27 @@ export function FilterBar({
             ))}
           </div>
 
-          <TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger
-                render={<span className="hidden sm:inline-flex" />}
-              >
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="default"
-                  className="px-2 sm:px-2.5"
-                  disabled={!hydrated || myServices.length === 0}
-                  aria-pressed={myServicesActive}
-                  onClick={() =>
-                    apply({
-                      providers: myServicesActive ? [] : myServices,
-                    })
-                  }
-                >
-                  <Checks weight="bold" />
-                  My services
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>
-                {myServices.length === 0
-                  ? "Choose services first"
-                  : "Show only the services you checked"}
-              </TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
-
           <Popover open={servicesOpen} onOpenChange={setServicesOpen}>
             <PopoverTrigger
               type="button"
               title="Streaming services"
               className={cn(
                 buttonVariants({ variant: "outline", size: "default" }),
-                "px-2 sm:px-2.5",
-                myServicesActive && "border-foreground/40 bg-muted",
+                "hidden px-2 sm:inline-flex sm:px-2.5",
+                filters.providers.length > 0 && "border-foreground/40 bg-muted",
               )}
             >
               <PlayCircle weight="bold" />
               <span className="hidden max-w-[9rem] truncate sm:inline">
-                {filters.providers.length === 0
-                  ? "All services"
-                  : filters.providers.length +
-                    (filters.providers.length === 1 ? " service" : " services")}
+                {servicesLabel}
               </span>
-              <span className="font-mono text-[10px] tabular-nums sm:hidden">
-                {filters.providers.length}
-              </span>
-              <CaretDown
-                weight="bold"
-                className="hidden size-3 opacity-50 sm:inline"
-              />
             </PopoverTrigger>
             <PopoverContent
               align="start"
               className="w-72 max-w-[calc(100vw-2rem)]"
             >
               <div className="flex items-baseline justify-between gap-2">
-                <p className="text-sm font-semibold">Services</p>
+                <PopoverTitle>Services</PopoverTitle>
                 <button
                   type="button"
                   onClick={() => setServiceDraft([])}
@@ -307,62 +280,13 @@ export function FilterBar({
                   Clear
                 </button>
               </div>
-              <button
-                type="button"
-                disabled={!hydrated || myServices.length === 0}
-                title={
-                  myServices.length === 0
-                    ? "Choose services first"
-                    : "Show only the services you checked"
-                }
-                aria-pressed={myServicesActive}
-                onClick={() =>
-                  apply({
-                    providers: myServicesActive ? [] : myServices,
-                  })
-                }
-                className={cn(
-                  "flex items-center gap-2 px-2 py-1.5 text-xs transition-colors hover:bg-muted sm:hidden",
-                  myServicesActive && "bg-muted/60",
-                )}
-              >
-                <Checks weight="bold" className="size-3.5" />
-                My services
-              </button>
-              <div className="max-h-64 space-y-0.5 overflow-y-auto pr-1">
-                {providers.map((provider) => {
-                  const checked = serviceDraft.includes(provider.id);
-                  return (
-                    <label
-                      key={provider.id}
-                      className={cn(
-                        "flex cursor-pointer items-center gap-2 px-2 py-1.5 text-xs transition-colors hover:bg-muted",
-                        checked && "bg-muted/60",
-                      )}
-                    >
-                      <input
-                        type="checkbox"
-                        className="size-3.5 accent-foreground"
-                        checked={checked}
-                        onChange={() =>
-                          setServiceDraft((current) =>
-                            current.includes(provider.id)
-                              ? current.filter((id) => id !== provider.id)
-                              : [...current, provider.id],
-                          )
-                        }
-                      />
-                      <ProviderLogo
-                        path={provider.logoPath}
-                        name={provider.name}
-                        className="h-5 w-5"
-                      />
-                      <span className="truncate">{provider.name}</span>
-                    </label>
-                  );
-                })}
-              </div>
-              <div className="flex items-center justify-end gap-2 border-t border-border/70 pt-3">
+              <ProviderPicker
+                providers={providers}
+                myServices={myServices}
+                value={serviceDraft}
+                onChange={setServiceDraft}
+              />
+              <div className="flex items-center justify-end border-t border-border/70 pt-2.5">
                 <Button
                   type="button"
                   size="sm"
@@ -377,20 +301,50 @@ export function FilterBar({
             </PopoverContent>
           </Popover>
 
-          <Popover open={moreOpen} onOpenChange={setMoreOpen}>
+          <Popover open={releasedOpen} onOpenChange={setReleasedOpen}>
+            <PopoverTrigger
+              type="button"
+              title="Released"
+              aria-label="Filter by release year"
+              className={cn(
+                buttonVariants({ variant: "outline", size: "default" }),
+                "max-w-[8.5rem] px-2 sm:px-2.5",
+                yearActive && "border-foreground/40 bg-muted",
+              )}
+            >
+              <CalendarBlank weight="bold" />
+              <span className="truncate">{yearTriggerLabel(filters.year)}</span>
+            </PopoverTrigger>
+            <PopoverContent align="start" className="w-64">
+              <YearPresetList
+                value={filters.year}
+                onChange={(year) => apply({ year })}
+              />
+              <div className="space-y-1.5 border-t border-border/70 pt-2.5">
+                <p className="eyebrow">Custom range</p>
+                <YearRangeFields
+                  value={filters.year}
+                  onChange={(year) => apply({ year })}
+                />
+              </div>
+            </PopoverContent>
+          </Popover>
+
+          <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
             <PopoverTrigger
               type="button"
               title="Filters"
+              aria-label="Filters"
               className={cn(
                 buttonVariants({ variant: "outline", size: "default" }),
-                "px-2 sm:px-2.5",
+                "hidden px-2 sm:inline-flex sm:px-2.5",
               )}
             >
               <Funnel weight="bold" />
               <span className="hidden sm:inline">Filters</span>
-              {advancedCount > 0 ? (
+              {filterCount > 0 ? (
                 <span className="grid size-4 place-items-center bg-foreground font-mono text-[10px] font-semibold text-background">
-                  {advancedCount}
+                  {filterCount}
                 </span>
               ) : null}
             </PopoverTrigger>
@@ -398,186 +352,49 @@ export function FilterBar({
               align="start"
               className="w-80 max-w-[calc(100vw-2rem)]"
             >
-              <p className="text-sm font-semibold">Refine</p>
-              <div className="max-h-[min(24rem,60vh)] overflow-y-auto">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="space-y-1.5">
-                    <span className="text-[11px] font-medium text-muted-foreground">
-                      Genre
-                    </span>
-                    <NativeSelect
-                      value={
-                        filters.genre === null ? "" : String(filters.genre)
-                      }
-                      onChange={(event) =>
-                        apply({
-                          genre: event.target.value
-                            ? Number(event.target.value)
-                            : null,
-                        })
-                      }
-                      aria-label="Genre"
-                      className="w-full"
-                    >
-                      <NativeSelectOption value="">
-                        All genres
-                      </NativeSelectOption>
-                      {genres.map((genre) => (
-                        <NativeSelectOption key={genre.id} value={genre.id}>
-                          {genre.name}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                  </label>
-
-                  <label className="space-y-1.5">
-                    <span className="text-[11px] font-medium text-muted-foreground">
-                      Decade
-                    </span>
-                    <NativeSelect
-                      value={
-                        filters.decade === null ? "" : String(filters.decade)
-                      }
-                      onChange={(event) =>
-                        apply({
-                          decade: event.target.value
-                            ? Number(event.target.value)
-                            : null,
-                        })
-                      }
-                      aria-label="Decade"
-                      className="w-full"
-                    >
-                      <NativeSelectOption value="">Any year</NativeSelectOption>
-                      {DECADES.map((decade) => (
-                        <NativeSelectOption key={decade} value={decade}>
-                          {decade}s
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                  </label>
-
-                  <label className="space-y-1.5">
-                    <span className="text-[11px] font-medium text-muted-foreground">
-                      From year
-                    </span>
-                    <NativeSelect
-                      value={
-                        filters.yearFrom === null
-                          ? ""
-                          : String(filters.yearFrom)
-                      }
-                      onChange={(event) =>
-                        apply({
-                          yearFrom: event.target.value
-                            ? Number(event.target.value)
-                            : null,
-                        })
-                      }
-                      aria-label="From year"
-                      className="w-full"
-                    >
-                      <NativeSelectOption value="">Any year</NativeSelectOption>
-                      {YEAR_FROM_OPTIONS.map((year) => (
-                        <NativeSelectOption key={year} value={year}>
-                          {year}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                  </label>
-
-                  <label className="space-y-1.5">
-                    <span className="text-[11px] font-medium text-muted-foreground">
-                      Access
-                    </span>
-                    <NativeSelect
-                      value={filters.monetization}
-                      onChange={(event) =>
-                        apply({
-                          monetization: event.target
-                            .value as Filters["monetization"],
-                        })
-                      }
-                      aria-label="How to watch"
-                      className="w-full"
-                    >
-                      <NativeSelectOption value="all">
-                        Any access
-                      </NativeSelectOption>
-                      <NativeSelectOption value="flatrate">
-                        Stream
-                      </NativeSelectOption>
-                      <NativeSelectOption value="rent">Rent</NativeSelectOption>
-                      <NativeSelectOption value="buy">Buy</NativeSelectOption>
-                    </NativeSelect>
-                  </label>
-
-                  <label className="space-y-1.5">
-                    <span className="text-[11px] font-medium text-muted-foreground">
-                      Rating
-                    </span>
-                    <NativeSelect
-                      value={
-                        filters.minRating === 0 ? "" : String(filters.minRating)
-                      }
-                      onChange={(event) =>
-                        apply({
-                          minRating: event.target.value
-                            ? Number(event.target.value)
-                            : 0,
-                        })
-                      }
-                      aria-label="Minimum IMDb rating"
-                      className="w-full"
-                    >
-                      <NativeSelectOption value="">
-                        Any rating
-                      </NativeSelectOption>
-                      {RATING_OPTIONS.map((rating) => (
-                        <NativeSelectOption key={rating} value={rating}>
-                          IMDb {rating}+
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                  </label>
-
-                  <label className="space-y-1.5 sm:hidden">
-                    <span className="text-[11px] font-medium text-muted-foreground">
-                      Sort
-                    </span>
-                    <NativeSelect
-                      value={filters.sort}
-                      onChange={(event) =>
-                        apply({ sort: event.target.value as Filters["sort"] })
-                      }
-                      aria-label="Sort order"
-                      className="w-full"
-                    >
-                      {Object.entries(SORT_LABELS).map(([value, label]) => (
-                        <NativeSelectOption key={value} value={value}>
-                          {label}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                  </label>
-                </div>
+              <div className="space-y-1.5">
+                <span className="text-[11px] font-medium text-muted-foreground">
+                  Genre
+                </span>
+                <GenreCombobox
+                  genres={genres}
+                  value={filters.genre}
+                  onChange={(genre) => apply({ genre })}
+                />
               </div>
-              <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="space-y-1.5">
+                  <span className="text-[11px] font-medium text-muted-foreground">
+                    Access
+                  </span>
+                  <AccessSelect
+                    value={filters.monetization}
+                    onChange={(monetization) => apply({ monetization })}
+                  />
+                </label>
+                <label className="space-y-1.5">
+                  <span className="text-[11px] font-medium text-muted-foreground">
+                    Rating
+                  </span>
+                  <RatingSelect
+                    value={filters.minRating}
+                    onChange={(minRating) => apply({ minRating })}
+                  />
+                </label>
+              </div>
+              <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-2.5">
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
-                  onClick={() => {
-                    navigate("/");
-                    setMoreOpen(false);
-                  }}
+                  onClick={resetAll}
                 >
                   Reset all
                 </Button>
                 <Button
                   type="button"
                   size="sm"
-                  onClick={() => setMoreOpen(false)}
+                  onClick={() => setFiltersOpen(false)}
                 >
                   Done
                 </Button>
@@ -585,20 +402,147 @@ export function FilterBar({
             </PopoverContent>
           </Popover>
 
-          <NativeSelect
-            value={filters.sort}
-            onChange={(event) =>
-              apply({ sort: event.target.value as Filters["sort"] })
-            }
-            aria-label="Sort order"
-            className="hidden w-auto sm:block"
+          <Sheet
+            open={sheetOpen}
+            onOpenChange={(open) => {
+              setSheetOpen(open);
+              if (open) setDraft(filters);
+            }}
           >
-            {Object.entries(SORT_LABELS).map(([value, label]) => (
-              <NativeSelectOption key={value} value={value}>
-                {label}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+            <SheetTrigger
+              type="button"
+              title="Filters"
+              aria-label="Filters"
+              className={cn(
+                buttonVariants({ variant: "outline", size: "default" }),
+                "px-2 sm:hidden",
+              )}
+            >
+              <Funnel weight="bold" />
+              {filterCount > 0 ? (
+                <span className="grid size-4 place-items-center bg-foreground font-mono text-[10px] font-semibold text-background">
+                  {filterCount}
+                </span>
+              ) : null}
+            </SheetTrigger>
+            <SheetContent
+              side="bottom"
+              showCloseButton={false}
+              className="data-[side=bottom]:h-[min(85dvh,40rem)] gap-0 p-0"
+            >
+              <div className="sticky top-0 z-10 flex shrink-0 items-center justify-between border-b border-border bg-popover px-4 py-3">
+                <SheetTitle>Filters</SheetTitle>
+                <button
+                  type="button"
+                  onClick={() => setDraft(DEFAULT_FILTERS)}
+                  className="text-[11px] font-medium text-muted-foreground hover:text-foreground"
+                >
+                  Clear all
+                </button>
+              </div>
+
+              <div className="min-h-0 flex-1 scroll-pb-24 overflow-y-auto px-4 py-4">
+                <div className="space-y-5">
+                  <section className="space-y-2">
+                    <p className="eyebrow">Released</p>
+                    <YearPresetList
+                      value={draft.year}
+                      onChange={(year) => updateDraft({ year })}
+                    />
+                    <div className="space-y-1.5 border-t border-border/70 pt-2">
+                      <p className="text-[11px] font-medium text-muted-foreground">
+                        Custom range
+                      </p>
+                      <YearRangeFields
+                        value={draft.year}
+                        onChange={(year) => updateDraft({ year })}
+                      />
+                    </div>
+                  </section>
+
+                  <section className="space-y-1.5">
+                    <p className="eyebrow">Genre</p>
+                    <GenreCombobox
+                      genres={genres}
+                      value={draft.genre}
+                      onChange={(genre) => updateDraft({ genre })}
+                      side="top"
+                    />
+                  </section>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="space-y-1.5">
+                      <span className="text-[11px] font-medium text-muted-foreground">
+                        Access
+                      </span>
+                      <AccessSelect
+                        value={draft.monetization}
+                        onChange={(monetization) =>
+                          updateDraft({ monetization })
+                        }
+                      />
+                    </label>
+                    <label className="space-y-1.5">
+                      <span className="text-[11px] font-medium text-muted-foreground">
+                        Rating
+                      </span>
+                      <RatingSelect
+                        value={draft.minRating}
+                        onChange={(minRating) => updateDraft({ minRating })}
+                      />
+                    </label>
+                  </div>
+
+                  <section className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <p className="eyebrow">Services</p>
+                      {draft.providers.length > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => updateDraft({ providers: [] })}
+                          className="text-[11px] text-muted-foreground hover:text-foreground"
+                        >
+                          Clear
+                        </button>
+                      ) : null}
+                    </div>
+                    <ProviderPicker
+                      providers={providers}
+                      myServices={myServices}
+                      value={draft.providers}
+                      onChange={(nextProviders) =>
+                        updateDraft({
+                          providers: [...nextProviders],
+                        })
+                      }
+                    />
+                  </section>
+
+                  <section className="space-y-1.5">
+                    <p className="eyebrow">Sort</p>
+                    <SortSelect
+                      value={draft.sort}
+                      onChange={(sort) => updateDraft({ sort })}
+                      className="w-full"
+                    />
+                  </section>
+                </div>
+              </div>
+
+              <div className="sticky bottom-0 z-10 shrink-0 border-t border-border bg-popover p-4">
+                <Button type="button" className="w-full" onClick={applyDraft}>
+                  Show {resultCount} {resultCount === 1 ? "result" : "results"}
+                </Button>
+              </div>
+            </SheetContent>
+          </Sheet>
+
+          <div className="hidden sm:block">
+            <SortSelect
+              value={filters.sort}
+              onChange={(sort) => apply({ sort })}
+            />
+          </div>
 
           <Popover open={saveOpen} onOpenChange={setSaveOpen}>
             <PopoverTrigger
@@ -638,21 +582,6 @@ export function FilterBar({
               </Button>
             </PopoverContent>
           </Popover>
-
-          {hasActiveFilters(filters) ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="default"
-              title="Clear filters"
-              aria-label="Clear filters"
-              onClick={() => navigate("/")}
-              className="px-2 sm:px-2.5"
-            >
-              <X weight="bold" className="size-3.5 sm:hidden" />
-              <span className="hidden sm:inline">Clear</span>
-            </Button>
-          ) : null}
         </div>
 
         {chips.length > 0 ? (
@@ -662,20 +591,19 @@ export function FilterBar({
                 key={chip.key}
                 type="button"
                 onClick={() => apply(chip.clear)}
-                className={`${
-                  chip.key.startsWith("provider-") ? "hidden sm:" : ""
-                }inline-flex h-6 items-center gap-1 border border-border bg-card px-2.5 text-[11px] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground`}
+                className="inline-flex h-6 items-center gap-1 border border-border bg-card px-2.5 text-[11px] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
               >
                 {chip.label}
                 <X weight="bold" className="size-3 opacity-50" />
               </button>
             ))}
-            <Link
-              to="/"
+            <button
+              type="button"
+              onClick={clearAllFilters}
               className="ml-1 text-[11px] font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
             >
               Clear all
-            </Link>
+            </button>
           </div>
         ) : null}
 

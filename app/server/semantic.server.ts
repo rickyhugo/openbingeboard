@@ -32,8 +32,8 @@ interface SemanticOptions {
   kind?: "movie" | "series";
   limit?: number;
   minRating?: number;
-  decade?: number;
   yearFrom?: number;
+  yearTo?: number;
   genre?: number;
   monetization?: "flatrate" | "rent" | "buy" | "ads" | "free";
   reference?: string | null;
@@ -176,13 +176,13 @@ export const searchSemanticTitles = (
       WHERE o.region = ${region}
         ${options.kind ? sql`AND t.kind = ${options.kind}` : sql``}
         ${
-          options.decade !== undefined
-            ? sql`AND t.year >= ${options.decade} AND t.year < ${options.decade + 10}`
+          options.yearFrom !== undefined
+            ? sql`AND t.year >= ${options.yearFrom}`
             : sql``
         }
         ${
-          options.yearFrom !== undefined
-            ? sql`AND t.year >= ${options.yearFrom}`
+          options.yearTo !== undefined
+            ? sql`AND t.year <= ${options.yearTo}`
             : sql``
         }
         ${
