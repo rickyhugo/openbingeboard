@@ -15,10 +15,11 @@ import {
 import { cn } from "cn";
 import {
   AccessSelect,
-  GenreCombobox,
+  GenreSelect,
   ProviderPicker,
   RatingPresetList,
   RatingRangeFields,
+  RatingSpecificSelect,
   SortSelect,
   YearPresetList,
   YearRangeFields,
@@ -366,7 +367,7 @@ export function FilterBar({
                 <span className="text-[11px] font-medium text-muted-foreground">
                   Genre
                 </span>
-                <GenreCombobox
+                <GenreSelect
                   genres={genres}
                   value={filters.genre}
                   onChange={(genre) => apply({ genre })}
@@ -387,6 +388,12 @@ export function FilterBar({
                   value={filters}
                   onChange={(rating) => apply(rating)}
                 />
+                <div className="border-t border-border/70 pt-2">
+                  <RatingSpecificSelect
+                    value={filters}
+                    onChange={(rating) => apply(rating)}
+                  />
+                </div>
                 <div className="space-y-1.5 border-t border-border/70 pt-2">
                   <p className="text-[11px] font-medium text-muted-foreground">
                     Custom range
@@ -483,7 +490,7 @@ export function FilterBar({
 
                   <section className="space-y-1.5">
                     <p className="eyebrow">Genre</p>
-                    <GenreCombobox
+                    <GenreSelect
                       genres={genres}
                       value={draft.genre}
                       onChange={(genre) => updateDraft({ genre })}
@@ -507,6 +514,12 @@ export function FilterBar({
                       value={draft}
                       onChange={(rating) => updateDraft(rating)}
                     />
+                    <div className="border-t border-border/70 pt-2">
+                      <RatingSpecificSelect
+                        value={draft}
+                        onChange={(rating) => updateDraft(rating)}
+                      />
+                    </div>
                     <div className="space-y-1.5 border-t border-border/70 pt-2">
                       <p className="text-[11px] font-medium text-muted-foreground">
                         Custom range

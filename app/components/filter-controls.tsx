@@ -1,14 +1,13 @@
-import { Check, Checks } from "@phosphor-icons/react/dist/ssr";
+import { useState } from "react";
+import { CaretUpDown, Check, Checks } from "@phosphor-icons/react/dist/ssr";
 import { cn } from "cn";
 import { ProviderLogo } from "~/components/provider-logo";
+import { Input } from "~/components/ui/input";
 import {
-  Combobox,
-  ComboboxContent,
-  ComboboxEmpty,
-  ComboboxInput,
-  ComboboxItem,
-  ComboboxList,
-} from "~/components/ui/combobox";
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "~/components/ui/popover";
 import {
   Select,
   SelectContent,
@@ -21,6 +20,7 @@ import {
   MONETIZATION_LABELS,
   RATING_PRESETS,
   RATING_SELECT_ITEMS,
+  RATING_SPECIFIC_SELECT_ITEMS,
   SORT_LABELS,
   SORTS,
   YEAR_PRESETS,
@@ -185,7 +185,32 @@ export function YearSpecificSelect({
   );
 }
 
-export function GenreCombobox({
+function GenreOption({
+  label,
+  active,
+  onSelect,
+}: {
+  label: string;
+  active: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onSelect}
+      className={cn(
+        "flex w-full items-center justify-between gap-2 px-2 py-1.5 text-left text-xs transition-colors hover:bg-muted",
+        active && "bg-muted/60",
+      )}
+    >
+      <span className="truncate">{label}</span>
+      {active ? <Check weight="bold" className="size-3.5 shrink-0" /> : null}
+    </button>
+  );
+}
+
+export function GenreSelect({
   genres,
   value,
   onChange,
@@ -196,29 +221,86 @@ export function GenreCombobox({
   onChange: (genre: number | null) => void;
   side?: "top" | "bottom";
 }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const selected = genres.find((genre) => genre.id === value) ?? null;
+  const needle = query.trim().toLowerCase();
+  const matches = needle
+    ? genres.filter((genre) => genre.name.toLowerCase().includes(needle))
+    : genres;
+
+  function choose(genre: number | null) {
+    onChange(genre);
+    setQuery("");
+    setOpen(false);
+  }
 
   return (
-    <Combobox
-      items={genres}
-      value={selected}
-      onValueChange={(genre) => onChange(genre?.id ?? null)}
-      itemToStringLabel={(genre) => genre.name}
-      isItemEqualToValue={(left, right) => left.id === right.id}
-      autoHighlight
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setQuery("");
+      }}
     >
-      <ComboboxInput placeholder="All genres" aria-label="Genre" />
-      <ComboboxContent side={side}>
-        <ComboboxEmpty>No genres found.</ComboboxEmpty>
-        <ComboboxList>
-          {(genre: GenreRow) => (
-            <ComboboxItem key={genre.id} value={genre}>
-              {genre.name}
-            </ComboboxItem>
+      <PopoverTrigger
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        className="flex h-8 w-full items-center justify-between gap-1.5 border border-input bg-transparent py-2 pr-2 pl-2.5 text-left text-xs whitespace-nowrap transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50 dark:bg-input/30 dark:hover:bg-input/50"
+      >
+        <span className="line-clamp-1 flex-1">
+          {selected?.name ?? "All genres"}
+        </span>
+        <CaretUpDown
+          weight="bold"
+          className="pointer-events-none size-4 shrink-0 text-muted-foreground"
+        />
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        side={side}
+        aria-label="Genres"
+        className="w-(--anchor-width) min-w-56 gap-1 p-0"
+      >
+        <div className="border-b border-border/70 p-2">
+          <Input
+            autoFocus
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter") return;
+              event.preventDefault();
+              if (needle && matches[0]) choose(matches[0].id);
+            }}
+            placeholder="Search genres"
+            aria-label="Search genres"
+          />
+        </div>
+        <div className="max-h-64 overflow-y-auto p-1">
+          {needle ? null : (
+            <GenreOption
+              label="All genres"
+              active={value === null}
+              onSelect={() => choose(null)}
+            />
           )}
-        </ComboboxList>
-      </ComboboxContent>
-    </Combobox>
+          {matches.map((genre) => (
+            <GenreOption
+              key={genre.id}
+              label={genre.name}
+              active={genre.id === value}
+              onSelect={() => choose(genre.id)}
+            />
+          ))}
+          {needle && matches.length === 0 ? (
+            <p className="px-2 py-3 text-center text-xs text-muted-foreground">
+              No genres found.
+            </p>
+          ) : null}
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -358,6 +440,49 @@ export function RatingRangeFields({
         </Select>
       </label>
     </div>
+  );
+}
+
+export function RatingSpecificSelect({
+  value,
+  onChange,
+}: {
+  value: RatingBounds;
+  onChange: (rating: RatingBounds) => void;
+}) {
+  const exact =
+    value.maxRating !== null && value.minRating === value.maxRating
+      ? value.minRating
+      : null;
+
+  return (
+    <label className="block space-y-1">
+      <span className="text-[11px] font-medium text-muted-foreground">
+        Specific rating
+      </span>
+      <Select
+        value={exact === null ? "any" : String(exact)}
+        onValueChange={(next) =>
+          onChange(
+            next === "any"
+              ? { minRating: 0, maxRating: null }
+              : { minRating: Number(next), maxRating: Number(next) },
+          )
+        }
+        items={RATING_SPECIFIC_SELECT_ITEMS}
+      >
+        <SelectTrigger className="w-full" aria-label="Specific IMDb rating">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {RATING_SPECIFIC_SELECT_ITEMS.map((item) => (
+            <SelectItem key={item.value} value={item.value}>
+              {item.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </label>
   );
 }
 

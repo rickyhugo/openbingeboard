@@ -54,11 +54,11 @@ export interface RatingBounds {
   maxRating: number | null;
 }
 
-// Custom rating bounds step by half a point. Zero is the off floor, so the
-// selects start at 0.5 and offer "Any" separately.
+// Custom bounds and exact scores share a tenth-point scale. Zero is the off
+// floor, so the selects start at 0.1 and offer "Any" separately.
 export const RATING_RANGE_OPTIONS = Array.from(
-  { length: 21 },
-  (_, index) => index * 0.5,
+  { length: 101 },
+  (_, index) => index / 10,
 );
 
 export function formatRating(value: number): string {
@@ -71,6 +71,11 @@ export const RATING_SELECT_ITEMS = [
     value: String(rating),
     label: formatRating(rating),
   })),
+];
+
+export const RATING_SPECIFIC_SELECT_ITEMS = [
+  { value: "any", label: "Any rating" },
+  ...RATING_SELECT_ITEMS.filter((item) => item.value !== "any").reverse(),
 ];
 
 export const RATING_PRESETS = [
