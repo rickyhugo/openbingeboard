@@ -41,7 +41,6 @@ interface SemanticResult {
 }
 
 const TITLE = "Where to stream movies and series · OpenBingeBoard";
-const COUNT = new Intl.NumberFormat("en-US");
 const GRID =
   "grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6";
 
@@ -364,14 +363,6 @@ export default function Home({ loaderData }: Route.ComponentProps) {
                   </a>
                 ) : null}
               </noscript>
-              <p
-                role="status"
-                aria-live="polite"
-                className="text-[11px] text-muted-foreground"
-              >
-                Showing {COUNT.format(result.titles.length)} of{" "}
-                {COUNT.format(result.total)}
-              </p>
               {canLoadMore ? (
                 <a
                   href={catalogHref(filters, { page: loaded + 1 })}
@@ -393,10 +384,6 @@ export default function Home({ loaderData }: Route.ComponentProps) {
                 >
                   Load more
                 </a>
-              ) : loaded >= result.pageCount ? (
-                <span className="text-[11px] text-muted-foreground">
-                  End of results
-                </span>
               ) : null}
             </div>
           )}
