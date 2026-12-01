@@ -30,10 +30,15 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - run: pnpm ingest:apply:prd -- --pages=${{ inputs.pages || '2' }} --limit=${{ inputs.limit || '60' }} --upcoming-days=${{ inputs.upcoming_days || '90' }} --upcoming-limit=${{ inputs.upcoming_limit || '40' }}
+      - run: bash scripts/ingest-apply.sh -- --pages=${{ inputs.pages || '2' }} --limit=${{ inputs.limit || '60' }} --upcoming-days=${{ inputs.upcoming_days || '90' }} --upcoming-limit=${{ inputs.upcoming_limit || '40' }}
         env:
-          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+          CONFIRM: "1"
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          OMDB_API_KEY: ${{ secrets.OMDB_API_KEY }}
 
-      - run: pnpm embed:apply:prd
+      - run: bash scripts/embed-apply.sh
         env:
-          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
