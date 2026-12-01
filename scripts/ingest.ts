@@ -34,6 +34,13 @@ interface Rating {
   url: string | null;
 }
 
+interface CastMember {
+  personId: number;
+  name: string;
+  character: string | null;
+  billing: number;
+}
+
 interface Title {
   id: string;
   tmdbId: number;
@@ -53,6 +60,7 @@ interface Title {
   releaseDate: string | null;
   releaseType: number | null;
   genres: { id: number; name: string }[];
+  cast: CastMember[];
   offers: Offer[];
   ratings: Rating[];
 }
@@ -71,6 +79,13 @@ interface TmdbWatch {
   buy?: TmdbProvider[];
   ads?: TmdbProvider[];
   free?: TmdbProvider[];
+}
+
+interface TmdbCastMember {
+  id: number;
+  name: string;
+  character?: string | null;
+  order?: number;
 }
 
 interface TmdbTranslation {
@@ -97,6 +112,7 @@ interface TmdbDetail {
   popularity?: number;
   genres?: { id: number; name: string }[];
   external_ids?: { imdb_id?: string | null };
+  credits?: { cast?: TmdbCastMember[] };
   translations?: { translations?: TmdbTranslation[] };
   release_dates?: {
     results?: {
@@ -381,7 +397,7 @@ async function titleDetail(kind: Kind, id: number) {
   return tmdb<TmdbDetail>("/" + mediaPath(kind) + "/" + id, {
     language,
     append_to_response:
-      "external_ids,watch/providers,translations,release_dates",
+      "external_ids,watch/providers,translations,release_dates,credits",
   });
 }
 
@@ -400,6 +416,20 @@ function digitalRelease(
     .sort()[0];
 
   return date ? { date, type: 4 } : null;
+}
+
+// TMDB credits can run to dozens of names; a detail page needs the top
+// billing only. Long character strings (multiple roles, "Self - ...") are
+// clipped so a card stays one line.
+const CAST_LIMIT = 15;
+const CAST_CHARACTER_MAX = 80;
+
+function castCharacter(value: string | null | undefined): string | null {
+  const trimmed = value?.trim();
+  if (!trimmed) return null;
+  return trimmed.length > CAST_CHARACTER_MAX
+    ? trimmed.slice(0, CAST_CHARACTER_MAX - 1).trimEnd() + "…"
+    : trimmed;
 }
 
 function toTitle(
@@ -453,6 +483,20 @@ function toTitle(
     nonEmpty(originalName) ??
     nonEmpty(name) ??
     "Untitled";
+  const cast = (detail.credits?.cast ?? [])
+    .filter((member) => Number.isInteger(member.id) && member.name?.trim())
+    .sort(
+      (a, b) =>
+        (a.order ?? Number.MAX_SAFE_INTEGER) -
+        (b.order ?? Number.MAX_SAFE_INTEGER),
+    )
+    .slice(0, CAST_LIMIT)
+    .map((member, billing) => ({
+      personId: member.id,
+      name: member.name.trim(),
+      character: castCharacter(member.character),
+      billing,
+    }));
 
   return {
     id: "tmdb:" + kind + ":" + detail.id,
@@ -473,6 +517,7 @@ function toTitle(
     releaseDate: digital?.date ?? null,
     releaseType: digital?.type ?? null,
     genres: detail.genres ?? [],
+    cast,
     offers,
     ratings: [],
   } satisfies Title;
@@ -666,6 +711,22 @@ function writeTitle(
     );
     writer.add(
       `INSERT OR IGNORE INTO title_genre (title_id, genre_id) VALUES (${id}, ${sqlNumber(genre.id)});`,
+    );
+  }
+
+  // Cast is a full refresh per title: clear the old credits, then write the
+  // current top billing.
+  writer.add(`DELETE FROM title_cast WHERE title_id = ${id};`);
+  for (const member of title.cast) {
+    const castValues = [
+      id,
+      sqlNumber(member.personId),
+      sqlString(member.name),
+      sqlString(member.character),
+      sqlNumber(member.billing),
+    ].join(", ");
+    writer.add(
+      `INSERT INTO title_cast (title_id, person_id, name, character, billing) VALUES (${castValues}) ON CONFLICT(title_id, person_id, billing) DO UPDATE SET name=excluded.name, character=excluded.character;`,
     );
   }
 

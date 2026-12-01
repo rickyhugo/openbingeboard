@@ -137,6 +137,26 @@ export const offer = sqliteTable(
   ],
 );
 
+// Cast credits (db/migrations/0007_title_cast.sql). Billing is the TMDB cast
+// order, 0-based. A person can hold two credits on one title, so person_id and
+// billing are both in the key.
+export const titleCast = sqliteTable(
+  "title_cast",
+  {
+    titleId: text("title_id")
+      .notNull()
+      .references(() => title.id, { onDelete: "cascade" }),
+    personId: integer("person_id").notNull(),
+    name: text("name").notNull(),
+    character: text("character"),
+    billing: integer("billing").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.titleId, table.personId, table.billing] }),
+    index("idx_title_cast_billing").on(table.titleId, table.billing),
+  ],
+);
+
 export const ingestRun = sqliteTable(
   "ingest_run",
   {

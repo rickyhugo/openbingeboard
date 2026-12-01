@@ -7,6 +7,7 @@ import { buttonVariants } from "~/components/ui/button";
 import { RatingBadge } from "~/components/rating-badge";
 import { TitleScores } from "~/components/title-scores";
 import { TitleActions } from "~/components/title-actions";
+import { TitleCast } from "~/components/title-cast";
 import { TitleOffers } from "~/components/title-offers";
 import { countryFromRequest } from "~/lib/country.server";
 import { countryName } from "~/lib/countries";
@@ -243,6 +244,12 @@ export default function Title({ loaderData }: Route.ComponentProps) {
             <TitleOffers offers={title.offers} />
           )}
         </section>
+
+        {title.cast.length > 0 && (
+          <section className="mx-auto max-w-7xl border-t border-border/70 px-4 py-8 md:py-10">
+            <TitleCast cast={title.cast} />
+          </section>
+        )}
 
         <section className="mx-auto max-w-7xl border-t border-border/70 px-4 py-8 md:py-10">
           <TitleScores ratings={title.ratings} stats={stats} />

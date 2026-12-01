@@ -12,7 +12,15 @@ import {
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { getDb } from "~/db/client.server";
-import { genre, offer, provider, rating, title, titleGenre } from "~/db/schema";
+import {
+  genre,
+  offer,
+  provider,
+  rating,
+  title,
+  titleCast,
+  titleGenre,
+} from "~/db/schema";
 import { PAGE_SIZE, type Filters } from "~/lib/filters";
 
 export interface OfferRow {
@@ -37,6 +45,13 @@ export interface TitleRow {
   comingSoon: number;
 }
 
+export interface TitleCastRow {
+  personId: number;
+  name: string;
+  character: string | null;
+  billing: number;
+}
+
 export interface RatingRow {
   source: "imdb" | "rt" | "metacritic" | "tmdb";
   score: number;
@@ -51,6 +66,7 @@ export interface TitleDetail extends TitleRow {
   overview: string | null;
   runtime: number | null;
   genres: readonly string[];
+  cast: readonly TitleCastRow[];
   ratings: readonly RatingRow[];
   offers: readonly OfferRow[];
 }
@@ -479,6 +495,17 @@ export const getTitle = async (
     .where(eq(titleGenre.titleId, id))
     .orderBy(asc(genre.name));
 
+  const cast = await db
+    .select({
+      personId: titleCast.personId,
+      name: titleCast.name,
+      character: titleCast.character,
+      billing: titleCast.billing,
+    })
+    .from(titleCast)
+    .where(eq(titleCast.titleId, id))
+    .orderBy(asc(titleCast.billing));
+
   const offers = await db
     .select(offerFields)
     .from(offer)
@@ -489,6 +516,7 @@ export const getTitle = async (
   return {
     ...found,
     genres: genres.map((item) => item.name),
+    cast,
     ratings,
     offers,
   } satisfies TitleDetail;
