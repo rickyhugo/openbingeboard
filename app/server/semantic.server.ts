@@ -8,8 +8,13 @@ import {
   findTitleByPhrase,
   type ReferenceTitle,
 } from "~/server/queries.server";
+import { semanticSearchCacheKey } from "~/server/semantic-cache.server";
 
 const VECTOR_CACHE_TTL = 10 * 60 * 1000;
+// A search is a pure function of its vector and filters, and the catalog only
+// changes on ingest. A short TTL keeps repeated prompts instant without
+// serving a stale ranking for long after the next ingest lands.
+const SEARCH_CACHE_TTL = 90 * 1000;
 // The reference is a gate, not a blend: keep the closest titles, then let the
 // full prompt order them.
 const REFERENCE_POOL = 20;
@@ -125,6 +130,37 @@ export const searchSemanticTitles = async (
   const query = normalize(queryVector);
   if (!query) return empty;
 
+  const minRating = options.minRating ?? 0;
+  const maxRating = options.maxRating ?? null;
+  const key = semanticSearchCacheKey(query, {
+    region,
+    services,
+    kind: options.kind ?? null,
+    minRating,
+    maxRating,
+    yearFrom: options.yearFrom ?? null,
+    yearTo: options.yearTo ?? null,
+    genre: options.genre ?? null,
+    monetization: options.monetization ?? null,
+    reference: options.reference?.trim().toLowerCase() || null,
+    limit: options.limit ?? 18,
+    model: EMBEDDING_MODEL_KEY,
+    dim: EMBEDDING_MODEL.dim,
+  });
+
+  return cached(key, SEARCH_CACHE_TTL, () =>
+    runSemanticSearch(region, services, query, options, minRating, maxRating),
+  );
+};
+
+const runSemanticSearch = async (
+  region: string,
+  services: readonly number[],
+  query: Float32Array,
+  options: SemanticOptions,
+  minRating: number,
+  maxRating: number | null,
+) => {
   const set = await cached<VectorSet>(
     "semantic-vectors:v1:" + EMBEDDING_MODEL_KEY,
     VECTOR_CACHE_TTL,
@@ -147,8 +183,6 @@ export const searchSemanticTitles = async (
     reference === null ? null : referencePosition * EMBEDDING_MODEL.dim;
 
   const db = getDb();
-  const minRating = options.minRating ?? 0;
-  const maxRating = options.maxRating ?? null;
   const conditions: SQL[] = [eq(offer.region, region)];
 
   if (options.kind) {
