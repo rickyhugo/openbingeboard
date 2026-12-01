@@ -140,12 +140,14 @@ export function FilterBar({
   providers,
   genres,
   status,
+  personName,
   matchCount,
 }: {
   filters: Filters;
   providers: readonly ProviderRow[];
   genres: readonly GenreRow[];
   status?: SearchStatus;
+  personName?: string | null;
   matchCount?: number;
 }) {
   const navigate = useNavigate();
@@ -207,6 +209,9 @@ export function FilterBar({
       : serviceCount + (serviceCount === 1 ? " service" : " services");
 
   const chips: { key: string; label: string; clear: Partial<Filters> }[] = [];
+  if (personName) {
+    chips.push({ key: "person", label: personName, clear: { q: "" } });
+  }
   if (filters.comingSoon) {
     chips.push({
       key: "comingSoon",

@@ -288,6 +288,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
   // constraints, is long enough, or has few keyword matches.
   const needsMeaning =
     !filters.comingSoon &&
+    result.personName === null &&
     constraints.text.length >= 3 &&
     (constraints.reference !== null ||
       constraints.minRating > 0 ||
@@ -460,6 +461,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         providers={providers}
         genres={genres}
         status={status}
+        personName={result.personName}
         matchCount={
           active
             ? enhanced

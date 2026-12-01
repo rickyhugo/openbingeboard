@@ -91,6 +91,9 @@ export interface TitlePage {
   offers: Record<string, OfferRow[]>;
   total: number;
   pageCount: number;
+  // When the query names a person, this is their display name so the client
+  // can show it and skip the meaning-based re-rank.
+  personName: string | null;
   // Effective cumulative depth. A classic ?page=N URL loads one page but
   // reports N so the footer can continue from that page.
   loaded: number;
@@ -158,7 +161,9 @@ const PERSON_RESULT_LIMIT = 40;
 // token exactly: making it a prefix would turn "heat" into every Heather in
 // the credits. Empty means the query is not a person and search keeps using
 // the title index.
-const resolvePersonIds = async (input: string): Promise<number[]> => {
+const resolvePersonIds = async (
+  input: string,
+): Promise<{ id: number; name: string }[]> => {
   const tokens = input
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ")
@@ -166,30 +171,34 @@ const resolvePersonIds = async (input: string): Promise<number[]> => {
     .filter(Boolean);
   if (tokens.length === 0) return [];
 
-  return cached("people:v1:" + tokens.join(" "), 5 * 60_000, async () => {
-    const db = getDb();
-    // person_fts is a virtual table Drizzle cannot model, so it stays raw.
-    // The join keeps a stale name (credits changed since the last write) from
-    // claiming the query: without a live credit it falls back to title text.
-    const match = async (query: string) =>
-      db.all<{ personId: number }>(sql`
-        SELECT DISTINCT person_fts.person_id AS personId
+  return cached(
+    "people:v1:" + tokens.join(" "),
+    5 * 60_000,
+    async (): Promise<{ id: number; name: string }[]> => {
+      const db = getDb();
+      // person_fts is a virtual table Drizzle cannot model, so it stays raw.
+      // The join keeps a stale name (credits changed since the last write) from
+      // claiming the query: without a live credit it falls back to title text.
+      const match = async (query: string) =>
+        db.all<{ personId: number; name: string }>(sql`
+        SELECT DISTINCT person_fts.person_id AS personId, person_fts.name AS name
         FROM person_fts
         JOIN title_cast ON title_cast.person_id = person_fts.person_id
         WHERE person_fts MATCH ${query}
         LIMIT ${PERSON_RESULT_LIMIT}
       `);
 
-    const phrase = tokens.map((token) => '"' + token + '"').join(" ");
-    const exact = await match(phrase);
-    if (exact.length > 0 || tokens.length === 1) {
-      return exact.map((row) => row.personId);
-    }
+      const phrase = tokens.map((token) => '"' + token + '"').join(" ");
+      const exact = await match(phrase);
+      if (exact.length > 0 || tokens.length === 1) {
+        return exact.map((row) => ({ id: row.personId, name: row.name }));
+      }
 
-    const prefix = tokens.map((token) => '"' + token + '"*').join(" AND ");
-    const partial = await match(prefix);
-    return partial.map((row) => row.personId);
-  });
+      const prefix = tokens.map((token) => '"' + token + '"*').join(" AND ");
+      const partial = await match(prefix);
+      return partial.map((row) => ({ id: row.personId, name: row.name }));
+    },
+  );
 };
 
 const imdb = alias(rating, "imdb");
@@ -299,6 +308,7 @@ export const listTitles = async (
 ): Promise<TitlePage> => {
   const db = getDb();
   const conditions: SQL[] = [];
+  let personName: string | null = null;
 
   if (filters.comingSoon) {
     // Coming soon has no regional offers yet, so availability filters do not
@@ -371,6 +381,7 @@ export const listTitles = async (
       // people, and a hit replaces the text match: "spike lee" returns his
       // credits rather than titles whose overview mentions him.
       const people = await resolvePersonIds(searchTokens.join(" "));
+      personName = people[0]?.name ?? null;
 
       if (people.length > 0) {
         conditions.push(
@@ -379,7 +390,12 @@ export const listTitles = async (
             db
               .select({ titleId: titleCast.titleId })
               .from(titleCast)
-              .where(inArray(titleCast.personId, people)),
+              .where(
+                inArray(
+                  titleCast.personId,
+                  people.map((person) => person.id),
+                ),
+              ),
           ),
         );
       } else {
@@ -527,6 +543,7 @@ export const listTitles = async (
     total,
     pageCount: Math.max(1, Math.ceil(total / PAGE_SIZE)),
     loaded: filters.loaded ?? filters.page,
+    personName,
   } satisfies TitlePage;
 };
 
