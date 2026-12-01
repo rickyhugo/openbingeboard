@@ -6,6 +6,7 @@ import { cached } from "~/server/cache.server";
 import { getTitlesWithOffers } from "~/server/extras.server";
 import {
   findTitleByPhrase,
+  listLexicalScores,
   type ReferenceTitle,
 } from "~/server/queries.server";
 import { semanticSearchCacheKey } from "~/server/semantic-cache.server";
@@ -18,6 +19,11 @@ const SEARCH_CACHE_TTL = 90 * 1000;
 // The reference is a gate, not a blend: keep the closest titles, then let the
 // full prompt order them.
 const REFERENCE_POOL = 20;
+// Lexical evidence is a nudge, not a second ranking. Scale it by how clearly
+// the best lexical match beats the runner-up, so a diffuse match ("cold war")
+// cannot outvote the semantic list while a decisive one ("chemistry teacher
+// becomes a drug kingpin") can. A title with no lexical match scores zero.
+const LEXICAL_WEIGHT = 0.3;
 
 interface VectorSet {
   ids: string[];
@@ -34,6 +40,7 @@ interface SemanticOptions {
   genre?: number;
   monetization?: "flatrate" | "rent" | "buy" | "ads" | "free";
   reference?: string | null;
+  query?: string | null;
 }
 
 const listVectors = async (): Promise<VectorSet> => {
@@ -143,6 +150,7 @@ export const searchSemanticTitles = async (
     genre: options.genre ?? null,
     monetization: options.monetization ?? null,
     reference: options.reference?.trim().toLowerCase() || null,
+    query: options.query?.trim().toLowerCase() || null,
     limit: options.limit ?? 18,
     model: EMBEDDING_MODEL_KEY,
     dim: EMBEDDING_MODEL.dim,
@@ -278,6 +286,47 @@ const runSemanticSearch = async (
       : matches
           .sort((a, b) => b.anchorScore - a.anchorScore)
           .slice(0, REFERENCE_POOL);
+
+  if (options.query) {
+    const lexical = await listLexicalScores(options.query);
+    let maxLexical = 0;
+    let secondLexical = 0;
+    const scores = new Map<string, number>();
+
+    for (const match of pool) {
+      const score = lexical.get(match.id) ?? 0;
+      if (score <= 0) continue;
+      scores.set(match.id, score);
+      if (score > maxLexical) {
+        secondLexical = maxLexical;
+        maxLexical = score;
+      } else if (score > secondLexical) {
+        secondLexical = score;
+      }
+    }
+
+    if (maxLexical > 0) {
+      const confidence = Math.max(0, 1 - secondLexical / maxLexical);
+      const weight = LEXICAL_WEIGHT * confidence;
+
+      if (weight > 0) {
+        let minCosine = Infinity;
+        let maxCosine = -Infinity;
+        for (const match of pool) {
+          minCosine = Math.min(minCosine, match.score);
+          maxCosine = Math.max(maxCosine, match.score);
+        }
+
+        const span = maxCosine - minCosine || 1;
+        for (const match of pool) {
+          const semantic = (match.score - minCosine) / span;
+          const terms = (scores.get(match.id) ?? 0) / maxLexical;
+          match.score = (1 - weight) * semantic + weight * terms;
+        }
+      }
+    }
+  }
+
   const ranked = pool
     .sort((a, b) => b.score - a.score)
     .slice(0, options.limit ?? 18);

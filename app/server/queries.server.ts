@@ -121,6 +121,23 @@ const ftsQuery = (input: string) =>
     .map((token) => `"${token.replace(/"/g, "")}"*`)
     .join(" ");
 
+// A lexical prompt should score titles that match only some of its words.
+// FTS5 ANDs every term, which drops a title as soon as one prompt word is
+// absent ("kingpin" for Breaking Bad); OR keeps those partial matches and lets
+// bm25 weight the rare terms. Reuse the catalog stop words so both lexical
+// paths agree on which words carry meaning.
+const ftsAnyQuery = (input: string) => {
+  const tokens = new Set(
+    input
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .split(/\s+/)
+      .filter((token) => token.length > 1 && !STOP_WORDS.has(token)),
+  );
+
+  return [...tokens].map((token) => `"${token}"*`).join(" OR ");
+};
+
 const imdb = alias(rating, "imdb");
 const rt = alias(rating, "rt");
 
@@ -202,6 +219,24 @@ export const findTitleByPhrase = async (
   `);
 
   return matches[0] ?? null;
+};
+
+// Lexical scores for semantic search. bm25 returns a negative rank where
+// lower is better; flip it so a larger score is a stronger match. Missing
+// titles are absent from the map, which callers treat as zero.
+export const listLexicalScores = async (
+  input: string,
+): Promise<Map<string, number>> => {
+  const match = ftsAnyQuery(input);
+  if (!match) return new Map();
+
+  const rows = await getDb().all<{ titleId: string; score: number }>(sql`
+    SELECT title_id AS titleId, -bm25(title_fts) AS score
+    FROM title_fts
+    WHERE title_fts MATCH ${match}
+  `);
+
+  return new Map(rows.map((row) => [row.titleId, row.score]));
 };
 
 export const listTitles = async (

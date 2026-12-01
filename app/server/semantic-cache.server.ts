@@ -1,8 +1,9 @@
 // Cache key for a semantic search. It must cover every input that can change
-// the result: the normalised query vector, every filter, the region and the
-// embedding model. The vector is a few hundred float32 values, so hash its
-// words directly instead of stringifying them. Two independent FNV-1a lanes
-// make an accidental collision between two different queries negligible.
+// the result: the normalised query vector, the prompt text, every filter, the
+// region and the embedding model. The vector is a few hundred float32 values,
+// so hash its words directly instead of stringifying them. Two independent
+// FNV-1a lanes make an accidental collision between two different queries
+// negligible.
 
 export interface SemanticSearchKey {
   region: string;
@@ -15,6 +16,7 @@ export interface SemanticSearchKey {
   genre: number | null;
   monetization: string | null;
   reference: string | null;
+  query: string | null;
   limit: number;
   model: string;
   dim: number;
@@ -76,6 +78,7 @@ export function semanticSearchCacheKey(
       genre: key.genre,
       monetization: key.monetization,
       reference: key.reference,
+      query: key.query,
       limit: key.limit,
       services,
     })

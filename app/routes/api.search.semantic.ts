@@ -14,6 +14,7 @@ interface SearchBody {
   genre?: unknown;
   monetization?: unknown;
   reference?: unknown;
+  text?: unknown;
   model?: unknown;
   dim?: unknown;
 }
@@ -101,6 +102,10 @@ export async function action({ request }: Route.ActionArgs) {
       reference:
         typeof body.reference === "string"
           ? body.reference.trim().slice(0, 120) || null
+          : null,
+      query:
+        typeof body.text === "string"
+          ? body.text.trim().slice(0, 120) || null
           : null,
     },
   );
