@@ -14,8 +14,8 @@ import {
  * Mirrors db/migrations/0001-0005 and the local D1 schema. D1 migrations stay
  * the DDL source of truth; drizzle-kit generate is only a drift check.
  *
- * title_fts (FTS5) is not here: Drizzle cannot model virtual tables, so it and
- * its shadow tables stay raw SQL from 0001_init.sql.
+ * title_fts and person_fts (FTS5) are not here: Drizzle cannot model virtual
+ * tables, so they and their shadow tables stay raw SQL from db/migrations.
  */
 
 export const title = sqliteTable(
@@ -157,6 +157,7 @@ export const titleCast = sqliteTable(
   (table) => [
     primaryKey({ columns: [table.titleId, table.personId, table.billing] }),
     index("idx_title_cast_billing").on(table.titleId, table.billing),
+    index("idx_title_cast_person").on(table.personId),
   ],
 );
 

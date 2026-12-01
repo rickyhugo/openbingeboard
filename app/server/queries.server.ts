@@ -23,6 +23,7 @@ import {
   titleGenre,
 } from "~/db/schema";
 import { PAGE_SIZE, type Filters } from "~/lib/filters";
+import { cached } from "~/server/cache.server";
 
 export interface OfferRow {
   titleId: string;
@@ -144,6 +145,51 @@ const ftsAnyQuery = (input: string) => {
   );
 
   return [...tokens].map((token) => `"${token}"*`).join(" OR ");
+};
+
+// A query can match several people ("lee" hits Lee Pace and Spike Lee), so
+// the credit filter allows a set. The cap also keeps the D1 parameter count
+// well under its 100 limit next to the other filters.
+const PERSON_RESULT_LIMIT = 40;
+
+// Resolve a search query against the people index. A full-name phrase wins
+// first ("spike lee"); otherwise every word is a prefix ("spike l", and
+// "lee spike" because AND ignores order). A one-word query must match a name
+// token exactly: making it a prefix would turn "heat" into every Heather in
+// the credits. Empty means the query is not a person and search keeps using
+// the title index.
+const resolvePersonIds = async (input: string): Promise<number[]> => {
+  const tokens = input
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  if (tokens.length === 0) return [];
+
+  return cached("people:v1:" + tokens.join(" "), 5 * 60_000, async () => {
+    const db = getDb();
+    // person_fts is a virtual table Drizzle cannot model, so it stays raw.
+    // The join keeps a stale name (credits changed since the last write) from
+    // claiming the query: without a live credit it falls back to title text.
+    const match = async (query: string) =>
+      db.all<{ personId: number }>(sql`
+        SELECT DISTINCT person_fts.person_id AS personId
+        FROM person_fts
+        JOIN title_cast ON title_cast.person_id = person_fts.person_id
+        WHERE person_fts MATCH ${query}
+        LIMIT ${PERSON_RESULT_LIMIT}
+      `);
+
+    const phrase = tokens.map((token) => '"' + token + '"').join(" ");
+    const exact = await match(phrase);
+    if (exact.length > 0 || tokens.length === 1) {
+      return exact.map((row) => row.personId);
+    }
+
+    const prefix = tokens.map((token) => '"' + token + '"*').join(" AND ");
+    const partial = await match(prefix);
+    return partial.map((row) => row.personId);
+  });
 };
 
 const imdb = alias(rating, "imdb");
@@ -320,12 +366,30 @@ export const listTitles = async (
     const searchTokens = tokens.filter((token) => !noise.has(token));
 
     if (searchTokens.length > 0) {
-      conditions.push(
-        sql`${title.id} in (
-          select title_id from title_fts
-          where title_fts match ${ftsQuery(searchTokens.join(" "))}
-        )`,
-      );
+      // Genre words were consumed above, so a word that is both a genre and
+      // a name stays a genre ("action"). The remaining words can still name
+      // people, and a hit replaces the text match: "spike lee" returns his
+      // credits rather than titles whose overview mentions him.
+      const people = await resolvePersonIds(searchTokens.join(" "));
+
+      if (people.length > 0) {
+        conditions.push(
+          inArray(
+            title.id,
+            db
+              .select({ titleId: titleCast.titleId })
+              .from(titleCast)
+              .where(inArray(titleCast.personId, people)),
+          ),
+        );
+      } else {
+        conditions.push(
+          sql`${title.id} in (
+            select title_id from title_fts
+            where title_fts match ${ftsQuery(searchTokens.join(" "))}
+          )`,
+        );
+      }
     }
   }
 

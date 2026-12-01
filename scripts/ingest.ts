@@ -8,6 +8,12 @@ import {
 import { createInterface } from "node:readline";
 import { createGunzip } from "node:zlib";
 import { dirname } from "node:path";
+import {
+  creditStatements,
+  toTitleCredits,
+  type TitleCredit,
+  type TmdbCreditDetail,
+} from "./lib/credits";
 
 type Kind = "movie" | "series";
 type Monetization = "flatrate" | "rent" | "buy" | "ads" | "free";
@@ -32,16 +38,6 @@ interface Rating {
   scale: number;
   votes: number | null;
   url: string | null;
-}
-
-type CreditRole = "cast" | "director" | "creator";
-
-interface TitleCredit {
-  personId: number;
-  name: string;
-  character: string | null;
-  billing: number;
-  role: CreditRole;
 }
 
 interface Title {
@@ -84,24 +80,6 @@ interface TmdbWatch {
   free?: TmdbProvider[];
 }
 
-interface TmdbCastMember {
-  id: number;
-  name: string;
-  character?: string | null;
-  order?: number;
-}
-
-interface TmdbCrewMember {
-  id: number;
-  name: string;
-  job?: string;
-}
-
-interface TmdbCreator {
-  id: number;
-  name: string;
-}
-
 interface TmdbTranslation {
   iso_639_1: string;
   iso_3166_1: string;
@@ -126,8 +104,8 @@ interface TmdbDetail {
   popularity?: number;
   genres?: { id: number; name: string }[];
   external_ids?: { imdb_id?: string | null };
-  credits?: { cast?: TmdbCastMember[]; crew?: TmdbCrewMember[] };
-  created_by?: TmdbCreator[];
+  credits?: TmdbCreditDetail["credits"];
+  created_by?: TmdbCreditDetail["created_by"];
   translations?: { translations?: TmdbTranslation[] };
   release_dates?: {
     results?: {
@@ -433,25 +411,6 @@ function digitalRelease(
   return date ? { date, type: 4 } : null;
 }
 
-// TMDB credits can run to dozens of names; a detail page needs the top
-// billing only. Long character strings (multiple roles, "Self - ...") are
-// clipped so a card stays one line.
-const CAST_LIMIT = 15;
-const CAST_CHARACTER_MAX = 80;
-
-// Directors and creators have no billing order. -1 keeps them clear of actor
-// billing 0, so a person credited both ways keeps both rows under the
-// (title_id, person_id, billing) key.
-const NON_CAST_BILLING = -1;
-
-function castCharacter(value: string | null | undefined): string | null {
-  const trimmed = value?.trim();
-  if (!trimmed) return null;
-  return trimmed.length > CAST_CHARACTER_MAX
-    ? trimmed.slice(0, CAST_CHARACTER_MAX - 1).trimEnd() + "…"
-    : trimmed;
-}
-
 function toTitle(
   kind: Kind,
   detail: TmdbDetail,
@@ -503,42 +462,7 @@ function toTitle(
     nonEmpty(originalName) ??
     nonEmpty(name) ??
     "Untitled";
-  const credits: TitleCredit[] = (detail.credits?.cast ?? [])
-    .filter((member) => Number.isInteger(member.id) && member.name?.trim())
-    .sort(
-      (a, b) =>
-        (a.order ?? Number.MAX_SAFE_INTEGER) -
-        (b.order ?? Number.MAX_SAFE_INTEGER),
-    )
-    .slice(0, CAST_LIMIT)
-    .map((member, billing) => ({
-      personId: member.id,
-      name: member.name.trim(),
-      character: castCharacter(member.character),
-      billing,
-      role: "cast",
-    }));
-
-  // Movies credit directors in crew; series credit creators on the detail.
-  const leading: (TmdbCrewMember | TmdbCreator)[] =
-    kind === "movie"
-      ? (detail.credits?.crew ?? []).filter(
-          (member) => member.job === "Director",
-        )
-      : (detail.created_by ?? []);
-  const seen = new Set<number>();
-  for (const member of leading) {
-    const name = member.name?.trim();
-    if (!Number.isInteger(member.id) || !name || seen.has(member.id)) continue;
-    seen.add(member.id);
-    credits.push({
-      personId: member.id,
-      name,
-      character: null,
-      billing: NON_CAST_BILLING,
-      role: kind === "movie" ? "director" : "creator",
-    });
-  }
+  const credits = toTitleCredits(kind, detail);
 
   return {
     id: "tmdb:" + kind + ":" + detail.id,
@@ -756,21 +680,10 @@ function writeTitle(
     );
   }
 
-  // Credits are a full refresh per title: clear every role, then write the
-  // current cast, directors, or creators.
-  writer.add(`DELETE FROM title_cast WHERE title_id = ${id};`);
-  for (const member of title.credits) {
-    const creditValues = [
-      id,
-      sqlNumber(member.personId),
-      sqlString(member.name),
-      sqlString(member.character),
-      sqlNumber(member.billing),
-      sqlString(member.role),
-    ].join(", ");
-    writer.add(
-      `INSERT INTO title_cast (title_id, person_id, name, character, billing, role) VALUES (${creditValues}) ON CONFLICT(title_id, person_id, billing) DO UPDATE SET name=excluded.name, character=excluded.character, role=excluded.role;`,
-    );
+  // Credits are a full refresh per title: clear every role, write the current
+  // cast, directors, or creators, and refresh the person search index.
+  for (const statement of creditStatements(title.id, title.credits)) {
+    writer.add(statement);
   }
 
   // The coming-soon pass only knows future release dates, not offers. Leave

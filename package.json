@@ -20,6 +20,8 @@
     "ingest:dry": "doppler run -- tsx scripts/ingest.ts --dry-run",
     "ingest:apply": "doppler run -- bash scripts/ingest-apply.sh",
     "ingest:apply:prd": "doppler run --config prd -- bash scripts/ingest-apply.sh",
+    "credits:backfill": "doppler run -- tsx scripts/backfill-credits.ts",
+    "credits:apply:prd": "doppler run --config prd -- bash scripts/credits-apply.sh",
     "embed:titles": "doppler run --config prd -- tsx scripts/embed-titles.ts",
     "embed:apply:prd": "doppler run --config prd -- bash scripts/embed-apply.sh",
     "models:sync": "tsx scripts/sync-models.ts",
