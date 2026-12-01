@@ -55,9 +55,21 @@ function send(
   });
 }
 
-export async function warmupEmbeddingModel(): Promise<void> {
-  const reply = await send({ type: "warmup" });
-  if (reply.type !== "ready") throw new Error("Model did not start.");
+let warmup: Promise<void> | null = null;
+
+// Focus can fire repeatedly, and the header can remount. Keep one request
+// per tab session so the model download never starts twice.
+export function warmupEmbeddingModel(): Promise<void> {
+  warmup ??= send({ type: "warmup" })
+    .then((reply) => {
+      if (reply.type !== "ready") throw new Error("Model did not start.");
+    })
+    .catch((error) => {
+      // A failed warmup should not poison the next attempt.
+      warmup = null;
+      throw error;
+    });
+  return warmup;
 }
 
 export async function embedQuery(text: string): Promise<number[]> {

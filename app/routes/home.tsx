@@ -40,6 +40,137 @@ interface SemanticResult {
   } | null;
 }
 
+type SemanticRequest = {
+  kind: "movie" | "series" | undefined;
+  minRating: number;
+  maxRating: number | null;
+  yearFrom: number | null;
+  yearTo: number | null;
+  genre: number | null;
+  monetization: Filters["monetization"] | null;
+  reference: string | null;
+  services: number[];
+  text: string;
+};
+
+type SemanticCacheEntry = {
+  key: string;
+  at: number;
+  result: SemanticResult;
+};
+
+const SEMANTIC_CACHE_STORAGE_KEY = "obb:semantic-cache:v1";
+const SEMANTIC_CACHE_TTL_MS = 15 * 60_000;
+const SEMANTIC_CACHE_LIMIT = 20;
+const semanticMemoryCache = new Map<string, SemanticCacheEntry>();
+let semanticStoredCache: SemanticCacheEntry[] | null = null;
+
+function isSemanticCacheEntry(value: unknown): value is SemanticCacheEntry {
+  if (!value || typeof value !== "object") return false;
+  const entry = value as Partial<SemanticCacheEntry>;
+  return (
+    typeof entry.key === "string" &&
+    typeof entry.at === "number" &&
+    !!entry.result &&
+    Array.isArray(entry.result.titles) &&
+    !!entry.result.offers &&
+    typeof entry.result.offers === "object"
+  );
+}
+
+function loadSemanticCache(): SemanticCacheEntry[] {
+  if (semanticStoredCache) return semanticStoredCache;
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.sessionStorage.getItem(SEMANTIC_CACHE_STORAGE_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    semanticStoredCache = Array.isArray(parsed)
+      ? parsed.filter(isSemanticCacheEntry).slice(-SEMANTIC_CACHE_LIMIT)
+      : [];
+  } catch {
+    semanticStoredCache = [];
+  }
+  return semanticStoredCache;
+}
+
+function persistSemanticCache() {
+  if (!semanticStoredCache || typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(
+      SEMANTIC_CACHE_STORAGE_KEY,
+      JSON.stringify(semanticStoredCache),
+    );
+  } catch {
+    // A full or unavailable sessionStorage still leaves the memory cache.
+  }
+}
+
+function isFreshSemanticCache(entry: SemanticCacheEntry) {
+  return Date.now() - entry.at < SEMANTIC_CACHE_TTL_MS;
+}
+
+function readSemanticCache(key: string): SemanticResult | null {
+  const memory = semanticMemoryCache.get(key);
+  if (memory) {
+    if (isFreshSemanticCache(memory)) return memory.result;
+    semanticMemoryCache.delete(key);
+  }
+
+  const entries = loadSemanticCache();
+  const entry = entries.find((candidate) => candidate.key === key);
+  if (!entry) return null;
+  if (!isFreshSemanticCache(entry)) {
+    entries.splice(entries.indexOf(entry), 1);
+    persistSemanticCache();
+    return null;
+  }
+  semanticMemoryCache.set(key, entry);
+  return entry.result;
+}
+
+function writeSemanticCache(key: string, result: SemanticResult) {
+  const entry = { key, at: Date.now(), result };
+  semanticMemoryCache.delete(key);
+  semanticMemoryCache.set(key, entry);
+  while (semanticMemoryCache.size > SEMANTIC_CACHE_LIMIT) {
+    const oldest = semanticMemoryCache.keys().next().value;
+    if (oldest === undefined) break;
+    semanticMemoryCache.delete(oldest);
+  }
+
+  const entries = loadSemanticCache();
+  const existing = entries.findIndex((candidate) => candidate.key === key);
+  if (existing >= 0) entries.splice(existing, 1);
+  entries.push(entry);
+  semanticStoredCache = entries
+    .filter(isFreshSemanticCache)
+    .slice(-SEMANTIC_CACHE_LIMIT);
+  persistSemanticCache();
+}
+
+function semanticCacheKey(
+  query: string,
+  country: string,
+  request: SemanticRequest,
+): string {
+  return JSON.stringify([
+    "v1",
+    EMBEDDING_MODEL_KEY,
+    // Country changes rows and offers even though the body omits it.
+    country,
+    query.trim().replace(/\s+/g, " ").toLowerCase(),
+    request.kind ?? null,
+    request.minRating,
+    request.maxRating,
+    request.yearFrom,
+    request.yearTo,
+    request.genre,
+    request.monetization,
+    request.reference,
+    [...request.services].sort((a, b) => a - b),
+  ]);
+}
+
 const TITLE = "Where to stream movies and series · OpenBingeBoard";
 const GRID =
   "grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6";
@@ -164,17 +295,49 @@ export default function Home({ loaderData }: Route.ComponentProps) {
       result.titles.length <= 3 ||
       q.split(/\s+/).filter(Boolean).length >= 5);
 
+  const semanticRequest: SemanticRequest = {
+    kind: filters.kind !== "all" ? filters.kind : constraints.kind,
+    minRating: Math.max(constraints.minRating, filters.minRating),
+    maxRating: filters.maxRating,
+    yearFrom: semanticYear.from,
+    yearTo: semanticYear.to,
+    genre: filters.genre,
+    monetization: filters.monetization !== "all" ? filters.monetization : null,
+    reference: constraints.reference,
+    services: filters.providers,
+    text: constraints.text,
+  };
+  const cacheKey = needsMeaning
+    ? semanticCacheKey(q, country, semanticRequest)
+    : null;
+
   const [search, setSearch] = useState<{
     q: string;
+    key: string | null;
     enhanced: SemanticResult | null;
     failed: boolean;
-  }>({ q: "", enhanced: null, failed: false });
-  // Reset per query during render so a previous query's results can never
-  // render under a new one.
-  if (search.q !== q) setSearch({ q, enhanced: null, failed: false });
+  }>({ q: "", key: null, enhanced: null, failed: false });
+  const cacheReady = useRef(false);
+  useEffect(() => {
+    cacheReady.current = true;
+  }, []);
+  // Reset per query and filter signature during render so a previous query's
+  // results can never render under a new one. On client navigations a fresh
+  // sessionStorage entry is placed in state on this render, so it never flashes
+  // "refining". Hydration reads it in the effect instead.
+  if (search.q !== q || search.key !== cacheKey) {
+    const cached =
+      cacheReady.current && cacheKey !== null
+        ? readSemanticCache(cacheKey)
+        : null;
+    setSearch({ q, key: cacheKey, enhanced: cached, failed: false });
+  }
 
-  const enhanced = search.q === q ? search.enhanced : null;
-  const searching = needsMeaning && !enhanced && !search.failed;
+  const enhanced =
+    search.q === q && search.key === cacheKey ? search.enhanced : null;
+  const failed =
+    search.q === q && search.key === cacheKey ? search.failed : false;
+  const searching = needsMeaning && !enhanced && !failed;
 
   let status: SearchStatus | undefined;
   if (searching) {
@@ -192,7 +355,15 @@ export default function Home({ loaderData }: Route.ComponentProps) {
   // Keyword results come from the full-text index. When the query reads like a
   // description, the browser re-ranks it by meaning once the model is ready.
   useEffect(() => {
-    if (!searching) return;
+    if (!searching || cacheKey === null) return;
+
+    // A cache hit handles hydration, where the first render cannot read
+    // sessionStorage without a mismatch. Client navigations hit it in render.
+    const cached = readSemanticCache(cacheKey);
+    if (cached) {
+      setSearch((s) => (s.key === cacheKey ? { ...s, enhanced: cached } : s));
+      return;
+    }
 
     let canceled = false;
     (async () => {
@@ -205,27 +376,29 @@ export default function Home({ loaderData }: Route.ComponentProps) {
             vector,
             model: EMBEDDING_MODEL_KEY,
             dim: EMBEDDING_MODEL.dim,
-            kind: filters.kind !== "all" ? filters.kind : constraints.kind,
-            minRating: Math.max(constraints.minRating, filters.minRating),
-            maxRating: filters.maxRating ?? undefined,
-            yearFrom: semanticYear.from ?? undefined,
-            yearTo: semanticYear.to ?? undefined,
-            genre: filters.genre ?? undefined,
-            monetization:
-              filters.monetization !== "all" ? filters.monetization : undefined,
-            reference: constraints.reference,
-            services: filters.providers,
+            kind: semanticRequest.kind,
+            minRating: semanticRequest.minRating,
+            maxRating: semanticRequest.maxRating ?? undefined,
+            yearFrom: semanticRequest.yearFrom ?? undefined,
+            yearTo: semanticRequest.yearTo ?? undefined,
+            genre: semanticRequest.genre ?? undefined,
+            monetization: semanticRequest.monetization ?? undefined,
+            reference: semanticRequest.reference,
+            services: semanticRequest.services,
+            text: semanticRequest.text,
           }),
         });
         if (!response.ok) throw new Error("meaning-based search unavailable");
         const data = (await response.json()) as SemanticResult;
+        // The result is valid for its key even if the user has moved on.
+        writeSemanticCache(cacheKey, data);
         if (!canceled) {
-          setSearch((s) => (s.q === q ? { ...s, enhanced: data } : s));
+          setSearch((s) => (s.key === cacheKey ? { ...s, enhanced: data } : s));
         }
       } catch {
         // The exact matches stay up when meaning-based ranking is unavailable.
         if (!canceled) {
-          setSearch((s) => (s.q === q ? { ...s, failed: true } : s));
+          setSearch((s) => (s.key === cacheKey ? { ...s, failed: true } : s));
         }
       }
     })();
@@ -234,7 +407,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
       canceled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.search]);
+  }, [location.search, cacheKey]);
 
   const titles = enhanced ? enhanced.titles : result.titles;
   const offers = enhanced ? enhanced.offers : result.offers;
@@ -287,6 +460,13 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         providers={providers}
         genres={genres}
         status={status}
+        matchCount={
+          active
+            ? enhanced
+              ? enhanced.titles.length
+              : result.total
+            : undefined
+        }
       />
 
       <div

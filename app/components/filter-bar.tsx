@@ -40,6 +40,7 @@ import {
   SheetTrigger,
 } from "~/components/ui/sheet";
 import { useIsMobile } from "~/hooks/use-mobile";
+import { warmupEmbeddingModel } from "~/lib/ai/embedding-client";
 import {
   activeFilterCount,
   panelFilterCount,
@@ -53,6 +54,8 @@ import {
 } from "~/lib/filters";
 import type { GenreRow } from "~/server/extras.server";
 import type { ProviderRow } from "~/server/queries.server";
+
+const COUNT_FORMAT = new Intl.NumberFormat("en-US");
 
 export type SearchStatus =
   | { kind: "refining" }
@@ -137,11 +140,13 @@ export function FilterBar({
   providers,
   genres,
   status,
+  matchCount,
 }: {
   filters: Filters;
   providers: readonly ProviderRow[];
   genres: readonly GenreRow[];
   status?: SearchStatus;
+  matchCount?: number;
 }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -323,6 +328,30 @@ export function FilterBar({
     </div>
   );
 
+  const meta =
+    status?.kind === "refining"
+      ? { text: "searching…", label: "Searching" }
+      : matchCount !== undefined
+        ? {
+            text: (
+              <>
+                {COUNT_FORMAT.format(matchCount)}
+                <span aria-hidden="true" className="hidden sm:inline">
+                  {" "}
+                  {matchCount === 1 ? "match" : "matches"}
+                </span>
+                <span className="sr-only">
+                  {" "}
+                  {matchCount === 1 ? "match" : "matches"}
+                </span>
+              </>
+            ),
+            label:
+              COUNT_FORMAT.format(matchCount) +
+              (matchCount === 1 ? " match" : " matches"),
+          }
+        : null;
+
   return (
     <div className="z-30 shrink-0 border-b border-border/70 bg-card/85 backdrop-blur-xl">
       <div className="mx-auto max-w-7xl px-4 py-3">
@@ -345,8 +374,21 @@ export function FilterBar({
               placeholder="Search or describe what you want to watch"
               aria-label="Search titles"
               enterKeyHint="search"
-              className="pr-16 pl-9"
+              className={meta ? "pr-24 pl-9 sm:pr-32" : "pr-16 pl-9"}
+              onFocus={() => {
+                // Start loading the model on intent, never on first paint.
+                warmupEmbeddingModel().catch(() => {});
+              }}
             />
+            {meta ? (
+              <span
+                className="pointer-events-none absolute top-1/2 right-16 -translate-y-1/2 font-mono text-[10px] text-muted-foreground"
+                aria-live="polite"
+                aria-label={meta.label}
+              >
+                {meta.text}
+              </span>
+            ) : null}
             {query && (
               <button
                 type="button"
@@ -579,7 +621,7 @@ export function FilterBar({
           </Popover>
         </div>
 
-        {(chips.length > 0 || status) && (
+        {(chips.length > 0 || (status?.kind === "done" && status.anchor)) && (
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
             {chips.map((chip) => (
               <button
@@ -611,15 +653,6 @@ export function FilterBar({
                 role="status"
                 className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 pl-1"
               >
-                {status.kind === "refining" ? (
-                  <span className="font-mono text-[10px] text-muted-foreground">
-                    refining results…
-                  </span>
-                ) : status.count > 0 ? (
-                  <span className="font-mono text-[10px] text-muted-foreground">
-                    {status.count} {status.count === 1 ? "match" : "matches"}
-                  </span>
-                ) : null}
                 {status.kind === "done" && status.anchor && (
                   <span className="text-[11px] text-muted-foreground">
                     Anchored to{" "}
