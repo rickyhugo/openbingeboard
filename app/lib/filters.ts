@@ -266,6 +266,7 @@ export function activeFilterCount(filters: Filters): number {
 export function panelFilterCount(filters: Filters): number {
   return [
     filters.genre !== null,
+    filters.comingSoon,
     yearRangeActive(filters.year),
     filters.monetization !== "all",
     ratingRangeActive(filters),

@@ -164,11 +164,20 @@ function PresetButton({
 
 export function YearPresetList({
   value,
+  comingSoon,
   onChange,
+  onComingSoonChange,
 }: {
   value: YearRange;
+  comingSoon: boolean;
   onChange: (year: YearRange) => void;
+  onComingSoonChange: (value: boolean) => void;
 }) {
+  function selectYear(year: YearRange) {
+    onChange(year);
+    if (comingSoon) onComingSoonChange(false);
+  }
+
   return (
     <div className="space-y-0.5">
       {YEAR_PRESETS.map((preset) => (
@@ -176,11 +185,23 @@ export function YearPresetList({
           key={preset.label}
           label={preset.label}
           active={
-            preset.range.from === value.from && preset.range.to === value.to
+            !comingSoon &&
+            preset.range.from === value.from &&
+            preset.range.to === value.to
           }
-          onClick={() => onChange(preset.range)}
+          onClick={() => selectYear(preset.range)}
         />
       ))}
+      <div className="mt-1 border-t border-border/70 pt-1">
+        <PresetButton
+          label="Coming soon"
+          active={comingSoon}
+          onClick={() => {
+            onChange(EMPTY_YEAR);
+            onComingSoonChange(true);
+          }}
+        />
+      </div>
     </div>
   );
 }
@@ -259,10 +280,14 @@ export function YearSpecificSelect({
 
 export function YearFilterSection({
   value,
+  comingSoon,
   onChange,
+  onComingSoonChange,
 }: {
   value: YearRange;
+  comingSoon: boolean;
   onChange: (year: YearRange) => void;
+  onComingSoonChange: (value: boolean) => void;
 }) {
   const [mode, setMode] = useFilterMode(yearFilterMode(value));
 
@@ -271,7 +296,14 @@ export function YearFilterSection({
       mode={mode}
       onModeChange={setMode}
       label="Released filter mode"
-      presets={<YearPresetList value={value} onChange={onChange} />}
+      presets={
+        <YearPresetList
+          value={value}
+          comingSoon={comingSoon}
+          onChange={onChange}
+          onComingSoonChange={onComingSoonChange}
+        />
+      }
       specific={<YearSpecificSelect value={value} onChange={onChange} />}
       range={<YearRangeFields value={value} onChange={onChange} />}
     />

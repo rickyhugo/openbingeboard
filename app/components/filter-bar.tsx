@@ -3,7 +3,6 @@ import { Link, useLocation, useNavigate } from "react-router";
 import {
   ArrowRight,
   BookmarkSimple,
-  CalendarDots,
   Check,
   FilmSlate,
   Funnel,
@@ -293,7 +292,9 @@ export function FilterBar({
         <p className="eyebrow">Released</p>
         <YearFilterSection
           value={filterDraft.year}
+          comingSoon={filterDraft.comingSoon}
           onChange={(year) => updateFilterDraft({ year })}
+          onComingSoonChange={(comingSoon) => updateFilterDraft({ comingSoon })}
         />
       </section>
 
@@ -395,33 +396,6 @@ export function FilterBar({
               </button>
             ))}
           </div>
-
-          <button
-            type="button"
-            title="Coming soon"
-            aria-label="Coming soon"
-            aria-pressed={filters.comingSoon}
-            onClick={() =>
-              apply(
-                filters.comingSoon
-                  ? { comingSoon: false }
-                  : {
-                      comingSoon: true,
-                      kind: "all",
-                      providers: [],
-                      monetization: "all",
-                    },
-              )
-            }
-            className={cn(
-              buttonVariants({ variant: "outline", size: "default" }),
-              "px-2 sm:px-2.5",
-              filters.comingSoon && "border-foreground/40 bg-muted",
-            )}
-          >
-            <CalendarDots weight="bold" />
-            <span className="hidden sm:inline">Coming soon</span>
-          </button>
 
           {!filters.comingSoon && (
             <ResponsiveSurface
