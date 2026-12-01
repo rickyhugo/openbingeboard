@@ -245,9 +245,13 @@ export default function Title({ loaderData }: Route.ComponentProps) {
           )}
         </section>
 
-        {title.cast.length > 0 && (
+        {(title.cast.length > 0 || title.directors.length > 0) && (
           <section className="mx-auto max-w-7xl border-t border-border/70 px-4 py-8 md:py-10">
-            <TitleCast cast={title.cast} />
+            <TitleCast
+              kind={title.kind}
+              cast={title.cast}
+              directors={title.directors}
+            />
           </section>
         )}
 

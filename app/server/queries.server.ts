@@ -6,6 +6,7 @@ import {
   eq,
   exists,
   inArray,
+  ne,
   or,
   sql,
   type SQL,
@@ -52,6 +53,12 @@ export interface TitleCastRow {
   billing: number;
 }
 
+// A movie director or series creator: no character and no billing order.
+export interface TitleCreditRow {
+  personId: number;
+  name: string;
+}
+
 export interface RatingRow {
   source: "imdb" | "rt" | "metacritic" | "tmdb";
   score: number;
@@ -67,6 +74,7 @@ export interface TitleDetail extends TitleRow {
   runtime: number | null;
   genres: readonly string[];
   cast: readonly TitleCastRow[];
+  directors: readonly TitleCreditRow[];
   ratings: readonly RatingRow[];
   offers: readonly OfferRow[];
 }
@@ -538,8 +546,14 @@ export const getTitle = async (
       billing: titleCast.billing,
     })
     .from(titleCast)
-    .where(eq(titleCast.titleId, id))
+    .where(and(eq(titleCast.titleId, id), eq(titleCast.role, "cast")))
     .orderBy(asc(titleCast.billing));
+
+  const directors = await db
+    .select({ personId: titleCast.personId, name: titleCast.name })
+    .from(titleCast)
+    .where(and(eq(titleCast.titleId, id), ne(titleCast.role, "cast")))
+    .orderBy(sql`${titleCast.name} collate nocase`, asc(titleCast.personId));
 
   const offers = await db
     .select(offerFields)
@@ -552,6 +566,7 @@ export const getTitle = async (
     ...found,
     genres: genres.map((item) => item.name),
     cast,
+    directors,
     ratings,
     offers,
   } satisfies TitleDetail;

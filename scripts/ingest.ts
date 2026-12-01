@@ -34,11 +34,14 @@ interface Rating {
   url: string | null;
 }
 
-interface CastMember {
+type CreditRole = "cast" | "director" | "creator";
+
+interface TitleCredit {
   personId: number;
   name: string;
   character: string | null;
   billing: number;
+  role: CreditRole;
 }
 
 interface Title {
@@ -60,7 +63,7 @@ interface Title {
   releaseDate: string | null;
   releaseType: number | null;
   genres: { id: number; name: string }[];
-  cast: CastMember[];
+  credits: TitleCredit[];
   offers: Offer[];
   ratings: Rating[];
 }
@@ -88,6 +91,17 @@ interface TmdbCastMember {
   order?: number;
 }
 
+interface TmdbCrewMember {
+  id: number;
+  name: string;
+  job?: string;
+}
+
+interface TmdbCreator {
+  id: number;
+  name: string;
+}
+
 interface TmdbTranslation {
   iso_639_1: string;
   iso_3166_1: string;
@@ -112,7 +126,8 @@ interface TmdbDetail {
   popularity?: number;
   genres?: { id: number; name: string }[];
   external_ids?: { imdb_id?: string | null };
-  credits?: { cast?: TmdbCastMember[] };
+  credits?: { cast?: TmdbCastMember[]; crew?: TmdbCrewMember[] };
+  created_by?: TmdbCreator[];
   translations?: { translations?: TmdbTranslation[] };
   release_dates?: {
     results?: {
@@ -424,6 +439,11 @@ function digitalRelease(
 const CAST_LIMIT = 15;
 const CAST_CHARACTER_MAX = 80;
 
+// Directors and creators have no billing order. -1 keeps them clear of actor
+// billing 0, so a person credited both ways keeps both rows under the
+// (title_id, person_id, billing) key.
+const NON_CAST_BILLING = -1;
+
 function castCharacter(value: string | null | undefined): string | null {
   const trimmed = value?.trim();
   if (!trimmed) return null;
@@ -483,7 +503,7 @@ function toTitle(
     nonEmpty(originalName) ??
     nonEmpty(name) ??
     "Untitled";
-  const cast = (detail.credits?.cast ?? [])
+  const credits: TitleCredit[] = (detail.credits?.cast ?? [])
     .filter((member) => Number.isInteger(member.id) && member.name?.trim())
     .sort(
       (a, b) =>
@@ -496,7 +516,29 @@ function toTitle(
       name: member.name.trim(),
       character: castCharacter(member.character),
       billing,
+      role: "cast",
     }));
+
+  // Movies credit directors in crew; series credit creators on the detail.
+  const leading: (TmdbCrewMember | TmdbCreator)[] =
+    kind === "movie"
+      ? (detail.credits?.crew ?? []).filter(
+          (member) => member.job === "Director",
+        )
+      : (detail.created_by ?? []);
+  const seen = new Set<number>();
+  for (const member of leading) {
+    const name = member.name?.trim();
+    if (!Number.isInteger(member.id) || !name || seen.has(member.id)) continue;
+    seen.add(member.id);
+    credits.push({
+      personId: member.id,
+      name,
+      character: null,
+      billing: NON_CAST_BILLING,
+      role: kind === "movie" ? "director" : "creator",
+    });
+  }
 
   return {
     id: "tmdb:" + kind + ":" + detail.id,
@@ -517,7 +559,7 @@ function toTitle(
     releaseDate: digital?.date ?? null,
     releaseType: digital?.type ?? null,
     genres: detail.genres ?? [],
-    cast,
+    credits,
     offers,
     ratings: [],
   } satisfies Title;
@@ -714,19 +756,20 @@ function writeTitle(
     );
   }
 
-  // Cast is a full refresh per title: clear the old credits, then write the
-  // current top billing.
+  // Credits are a full refresh per title: clear every role, then write the
+  // current cast, directors, or creators.
   writer.add(`DELETE FROM title_cast WHERE title_id = ${id};`);
-  for (const member of title.cast) {
-    const castValues = [
+  for (const member of title.credits) {
+    const creditValues = [
       id,
       sqlNumber(member.personId),
       sqlString(member.name),
       sqlString(member.character),
       sqlNumber(member.billing),
+      sqlString(member.role),
     ].join(", ");
     writer.add(
-      `INSERT INTO title_cast (title_id, person_id, name, character, billing) VALUES (${castValues}) ON CONFLICT(title_id, person_id, billing) DO UPDATE SET name=excluded.name, character=excluded.character;`,
+      `INSERT INTO title_cast (title_id, person_id, name, character, billing, role) VALUES (${creditValues}) ON CONFLICT(title_id, person_id, billing) DO UPDATE SET name=excluded.name, character=excluded.character, role=excluded.role;`,
     );
   }
 

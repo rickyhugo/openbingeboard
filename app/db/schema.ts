@@ -137,9 +137,9 @@ export const offer = sqliteTable(
   ],
 );
 
-// Cast credits (db/migrations/0007_title_cast.sql). Billing is the TMDB cast
-// order, 0-based. A person can hold two credits on one title, so person_id and
-// billing are both in the key.
+// Cast, director, and creator credits (db/migrations/0007 and 0008). Billing
+// is the TMDB cast order, 0-based; non-cast credits have no order and use -1 so
+// a person can be both an actor and a director under the same key.
 export const titleCast = sqliteTable(
   "title_cast",
   {
@@ -150,6 +150,9 @@ export const titleCast = sqliteTable(
     name: text("name").notNull(),
     character: text("character"),
     billing: integer("billing").notNull(),
+    role: text("role", { enum: ["cast", "director", "creator"] })
+      .notNull()
+      .default("cast"),
   },
   (table) => [
     primaryKey({ columns: [table.titleId, table.personId, table.billing] }),
