@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import { data, isRouteErrorResponse, Link, useLocation } from "react-router";
 import { ArrowLeft, ArrowUpRight } from "@phosphor-icons/react/dist/ssr";
 import { cn } from "cn";
@@ -81,6 +82,13 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 export default function Title({ loaderData }: Route.ComponentProps) {
   const { title, stats, country, similar } = loaderData;
   const location = useLocation();
+  const scrollerRef = useRef<HTMLDivElement>(null);
+
+  // Title-to-title navigation keeps this component mounted; start each page
+  // at the top instead of inheriting the previous page's scroll offset.
+  useLayoutEffect(() => {
+    scrollerRef.current?.scrollTo({ top: 0 });
+  }, [location.pathname]);
   const from = (location.state as { from?: string } | null)?.from;
   // Only list routes earn the chip; title-to-title arrivals get nothing.
   const fromList =
@@ -138,7 +146,10 @@ export default function Title({ loaderData }: Route.ComponentProps) {
         }
       />
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable_both-edges]">
+      <div
+        ref={scrollerRef}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable_both-edges]"
+      >
         <section className="border-b border-border/70">
           <div className="mx-auto max-w-7xl px-4 pt-6 pb-10 md:pb-12">
             <div className="mt-7 grid gap-8 md:grid-cols-[220px_1fr] lg:grid-cols-[260px_1fr] lg:gap-12">
