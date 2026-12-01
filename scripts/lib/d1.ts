@@ -73,9 +73,25 @@ export async function d1Apply(
     file,
   ];
   if (options.persistTo) args.push("--persist-to", options.persistTo);
-  try {
-    await execFileAsync("pnpm", args, { cwd, maxBuffer: 64 * 1024 * 1024 });
-  } catch (error) {
-    throw new Error("D1 apply failed for " + file + ": " + describe(error));
+  // D1 uploads intermittently return an internal error under load. The apply
+  // is idempotent, so a retry is safe; a real SQL error fails the same way
+  // every time and surfaces after the last attempt.
+  const retryable =
+    /InternalError|File could not be uploaded|Please retry|timed out|502|503|504|ECONNRESET|fetch failed/i;
+  const attempts = 4;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await execFileAsync("pnpm", args, { cwd, maxBuffer: 64 * 1024 * 1024 });
+      return;
+    } catch (error) {
+      const message = describe(error);
+      if (attempt === attempts || !retryable.test(message)) {
+        throw new Error("D1 apply failed for " + file + ": " + message);
+      }
+      console.error(
+        "D1 apply attempt " + attempt + " failed for " + file + ", retrying",
+      );
+      await new Promise((resolve) => setTimeout(resolve, attempt * 5000));
+    }
   }
 }
