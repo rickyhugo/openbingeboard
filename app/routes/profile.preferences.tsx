@@ -1,6 +1,17 @@
 import { Link, useRevalidator } from "react-router";
 import { CountrySelect } from "~/components/country-select";
 import { useProfile } from "~/components/profile-provider";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "~/components/ui/alert-dialog";
 import { Button } from "~/components/ui/button";
 import type { Route } from "./+types/profile.preferences";
 
@@ -47,13 +58,33 @@ export default function ProfilePreferences() {
                 <span className="hidden max-w-[45%] truncate font-mono text-[10px] text-muted-foreground sm:block">
                   {filter.query || "/"}
                 </span>
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  onClick={() => profile.removeFilter(filter.id)}
-                >
-                  Delete
-                </Button>
+                <AlertDialog>
+                  <AlertDialogTrigger
+                    render={
+                      <Button variant="ghost" size="xs">
+                        Delete
+                      </Button>
+                    }
+                  />
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Delete saved view?</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        “{filter.name}” will be removed from this browser and
+                        cannot be undone.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction
+                        variant="destructive"
+                        onClick={() => profile.removeFilter(filter.id)}
+                      >
+                        Delete
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
               </li>
             ))}
           </ul>
