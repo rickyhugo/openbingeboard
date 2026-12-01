@@ -194,6 +194,7 @@ for (const testCase of CASES) {
       yearTo:
         constraints.decade !== undefined ? constraints.decade + 9 : undefined,
       reference: constraints.reference,
+      text: constraints.text,
       services: [],
     }),
   });
