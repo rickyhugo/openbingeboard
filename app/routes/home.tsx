@@ -348,66 +348,60 @@ export default function Home({ loaderData }: Route.ComponentProps) {
               ))}
             </div>
           )}
-          {canLoadMore && (
-            <div ref={sentinelRef} aria-hidden="true" className="h-px" />
+          {!enhanced && result.titles.length > 0 && (
+            <div
+              ref={canLoadMore ? sentinelRef : undefined}
+              className="flex flex-col items-center gap-2 py-8 text-center"
+            >
+              <noscript>
+                {loaded > 1 ? (
+                  <a
+                    href={catalogHref(filters, { page: loaded - 1 })}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+                  >
+                    <ArrowLeft weight="bold" className="size-3" />
+                    Previous
+                  </a>
+                ) : null}
+              </noscript>
+              <p
+                role="status"
+                aria-live="polite"
+                className="text-[11px] text-muted-foreground"
+              >
+                Showing {COUNT.format(result.titles.length)} of{" "}
+                {COUNT.format(result.total)}
+              </p>
+              {canLoadMore ? (
+                <a
+                  href={catalogHref(filters, { page: loaded + 1 })}
+                  onClick={(event) => {
+                    if (
+                      event.defaultPrevented ||
+                      event.button !== 0 ||
+                      event.metaKey ||
+                      event.ctrlKey ||
+                      event.shiftKey ||
+                      event.altKey
+                    ) {
+                      return;
+                    }
+                    event.preventDefault();
+                    loadMore();
+                  }}
+                  className="text-[11px] font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+                >
+                  Load more
+                </a>
+              ) : loaded >= result.pageCount ? (
+                <span className="text-[11px] text-muted-foreground">
+                  End of results
+                </span>
+              ) : null}
+            </div>
           )}
         </section>
       </div>
-
-      {!enhanced && result.titles.length > 0 && (
-        <nav
-          aria-label="Catalog pagination"
-          className="flex shrink-0 items-center gap-3 border-t border-border/70 px-4 py-3"
-        >
-          <noscript>
-            {loaded > 1 ? (
-              <a
-                href={catalogHref(filters, { page: loaded - 1 })}
-                className={buttonVariants({ variant: "outline", size: "sm" })}
-              >
-                <ArrowLeft weight="bold" />
-                Previous
-              </a>
-            ) : null}
-          </noscript>
-          <p
-            role="status"
-            aria-live="polite"
-            className="text-[11px] text-muted-foreground"
-          >
-            Showing {COUNT.format(result.titles.length)} of{" "}
-            {COUNT.format(result.total)}
-          </p>
-          <span className="ml-auto inline-flex h-7 items-center">
-            {canLoadMore ? (
-              <a
-                href={catalogHref(filters, { page: loaded + 1 })}
-                onClick={(event) => {
-                  if (
-                    event.defaultPrevented ||
-                    event.button !== 0 ||
-                    event.metaKey ||
-                    event.ctrlKey ||
-                    event.shiftKey ||
-                    event.altKey
-                  ) {
-                    return;
-                  }
-                  event.preventDefault();
-                  loadMore();
-                }}
-                className={buttonVariants({ variant: "default", size: "sm" })}
-              >
-                Load more
-              </a>
-            ) : loaded >= result.pageCount ? (
-              <span className="text-[11px] text-muted-foreground">
-                End of results
-              </span>
-            ) : null}
-          </span>
-        </nav>
-      )}
     </main>
   );
 }
