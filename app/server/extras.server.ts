@@ -64,6 +64,20 @@ export const getTitlesByIds = async (
     .orderBy(sql`${title.name} collate nocase`);
 };
 
+export const listOffers = async (
+  region: string,
+  ids: readonly string[],
+): Promise<OfferRow[]> => {
+  if (ids.length === 0) return [];
+
+  return getDb()
+    .select(offerFields)
+    .from(offer)
+    .innerJoin(provider, eq(provider.id, offer.providerId))
+    .where(and(eq(offer.region, region), inArray(offer.titleId, [...ids])))
+    .orderBy(offerOrder);
+};
+
 export const getTitlesWithOffers = async (
   region: string,
   ids: readonly string[],
@@ -71,13 +85,7 @@ export const getTitlesWithOffers = async (
   const titles = await getTitlesByIds(ids);
   if (titles.length === 0) return { titles, offers: {} };
 
-  const rows = await getDb()
-    .select(offerFields)
-    .from(offer)
-    .innerJoin(provider, eq(provider.id, offer.providerId))
-    .where(and(eq(offer.region, region), inArray(offer.titleId, [...ids])))
-    .orderBy(offerOrder);
-
+  const rows = await listOffers(region, ids);
   const offers: Record<string, OfferRow[]> = {};
   for (const row of rows) (offers[row.titleId] ??= []).push(row);
 

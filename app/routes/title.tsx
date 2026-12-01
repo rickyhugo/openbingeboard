@@ -5,6 +5,7 @@ import { StickyBreadcrumbs } from "~/components/breadcrumbs";
 import { Badge } from "~/components/ui/badge";
 import { buttonVariants } from "~/components/ui/button";
 import { RatingBadge } from "~/components/rating-badge";
+import { SimilarTitles } from "~/components/similar-titles";
 import { TitleScores } from "~/components/title-scores";
 import { TitleActions } from "~/components/title-actions";
 import { TitleCast } from "~/components/title-cast";
@@ -21,6 +22,7 @@ import {
 import { cached } from "~/server/cache.server";
 import { getImdbStats } from "~/server/extras.server";
 import { getTitle } from "~/server/queries.server";
+import { getSimilarTitles } from "~/server/similar.server";
 import type { Route } from "./+types/title";
 
 export function meta({ loaderData }: Route.MetaArgs) {
@@ -64,17 +66,20 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   }
 
   const imdb = title.ratings.find((rating) => rating.source === "imdb");
-  const stats = imdb
-    ? await cached(`imdb-stats:${imdb.score}`, 10 * 60_000, () =>
-        getImdbStats(imdb.score),
-      )
-    : null;
+  const [stats, similar] = await Promise.all([
+    imdb
+      ? cached(`imdb-stats:${imdb.score}`, 10 * 60_000, () =>
+          getImdbStats(imdb.score),
+        )
+      : null,
+    getSimilarTitles(country, title.id),
+  ]);
 
-  return { title, stats, country };
+  return { title, stats, country, similar };
 }
 
 export default function Title({ loaderData }: Route.ComponentProps) {
-  const { title, stats, country } = loaderData;
+  const { title, stats, country, similar } = loaderData;
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from;
   // Only list routes earn the chip; title-to-title arrivals get nothing.
@@ -258,6 +263,12 @@ export default function Title({ loaderData }: Route.ComponentProps) {
         <section className="mx-auto max-w-7xl border-t border-border/70 px-4 py-8 md:py-10">
           <TitleScores ratings={title.ratings} stats={stats} />
         </section>
+
+        {similar.titles.length >= 3 && (
+          <section className="mx-auto max-w-7xl border-t border-border/70 px-4 py-8 md:py-10">
+            <SimilarTitles titles={similar.titles} offers={similar.offers} />
+          </section>
+        )}
       </div>
     </main>
   );
