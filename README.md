@@ -81,23 +81,25 @@ wrangler secret put BETTER_AUTH_SECRET
 
 ## Commands
 
-| Command                  | What it does                                             |
-| ------------------------ | -------------------------------------------------------- |
-| `pnpm dev`               | Vite dev server with the Worker runtime                  |
-| `pnpm build`             | Production build                                         |
-| `pnpm typecheck`         | Regenerate Worker types and route types, then type-check |
-| `pnpm db:migrate:local`  | Apply D1 migrations locally                              |
-| `pnpm db:seed`           | Load the demo catalog into the local database            |
-| `pnpm embed:apply:prd`   | Embed changed titles and apply vectors to remote D1      |
-| `pnpm models:sync`       | Upload the pinned model and ONNX runtime to R2           |
-| `pnpm models:check`      | Verify the R2 copies match the local files               |
-| `pnpm eval:semantic`     | Run the semantic ranking spot checks                     |
-| `pnpm db:reset`          | Rebuild the local database from scratch                  |
-| `pnpm ingest`            | Generate `db/generated/ingest.sql` through Doppler       |
-| `pnpm ingest:dry`        | Fetch from TMDB and OMDb but write nothing               |
-| `pnpm ingest:apply:prd`  | Generate and apply the SQL to remote D1                  |
-| `pnpm db:migrate:remote` | Apply migrations to remote D1                            |
-| `hk check --all`         | Run the same checks as the pre-commit hook               |
+| Command                  | What it does                                               |
+| ------------------------ | ---------------------------------------------------------- |
+| `pnpm dev`               | Vite dev server with the Worker runtime                    |
+| `pnpm build`             | Production build                                           |
+| `pnpm typecheck`         | Regenerate Worker types and route types, then type-check   |
+| `pnpm db:migrate:local`  | Apply D1 migrations locally                                |
+| `pnpm db:seed`           | Load the demo catalog into the local database              |
+| `pnpm embed:apply:prd`   | Embed changed titles and apply vectors to remote D1        |
+| `pnpm models:sync`       | Upload the pinned model and ONNX runtime to R2             |
+| `pnpm models:check`      | Verify the R2 copies match the local files                 |
+| `pnpm eval:semantic`     | Run the semantic ranking spot checks                       |
+| `pnpm db:reset`          | Rebuild the local database from scratch                    |
+| `pnpm ingest`            | Generate `db/generated/ingest.sql` through Doppler         |
+| `pnpm ingest:dry`        | Fetch from TMDB and OMDb but write nothing                 |
+| `pnpm ingest:apply:prd`  | Generate and apply the SQL to remote D1                    |
+| `pnpm refresh:titles`    | Refresh local titles from TMDB and apply local chunks      |
+| `pnpm refresh:apply:prd` | Refresh remote titles and apply chunks (needs `CONFIRM=1`) |
+| `pnpm db:migrate:remote` | Apply migrations to remote D1                              |
+| `hk check --all`         | Run the same checks as the pre-commit hook                 |
 
 `pnpm ingest:apply` and `pnpm ingest:apply:prd` refuse to write to the remote database unless `CI=true` or `CONFIRM=1` is set.
 
@@ -111,7 +113,7 @@ The model downloads in the background on first use and is cached by the browser.
 
 ## Data model
 
-`title` holds a film or series. `rating` has one row per source, so adding a source is an insert. `offer` is keyed by `(title_id, provider_id, region, monetization)`, which makes a missing region impossible. `release_date` and `release_type` hold the regional digital release from TMDB (`type=4`), which lets a title exist before it has any offers. `title_fts` is an FTS5 table for search. `title_cast` holds the top billed cast plus directors and creators, and `person_fts` indexes those names so search can start from a person. `ingest_run` records each nightly refresh.
+`title` holds a film or series. `rating` has one row per source, so adding a source is an insert. `offer` is keyed by `(title_id, provider_id, region, monetization)`, which makes a missing region impossible. `release_date` and `release_type` hold the regional digital release from TMDB (`type=4`), which lets a title exist before it has any offers. `title_fts` is an FTS5 table for search. `title_cast` holds the top billed cast plus directors and creators, and `person_fts` indexes those names so search can start from a person. `title_extra` stores one compact JSON document per title with TMDB fields that are not normalized yet: collections, companies, countries, languages, keywords, external ids, videos, capped images, alternative titles, every regional release date and watch-provider group, and series facts. Ingest writes it; no UI reads it yet. `ingest_run` records each nightly refresh.
 
 ## Getting API keys
 
@@ -138,11 +140,37 @@ The free OMDb tier allows 1,000 requests per day. IMDb scores come from the bulk
 
 ## Ingest
 
-`scripts/ingest.ts` pages the configured providers for one country, ranks the union by popularity, and expands each title with `append_to_response=external_ids,watch/providers,translations,release_dates`. It requests English metadata by default; pass `--language=sv-SE` only for a deliberately localized run. Pass `--region=DK` to choose the country. Offer rows are keyed by region, so the five Nordic catalogs share one title table. IMDb scores come from the daily `datasets.imdbws.com` ratings file, so they cost no API requests. OMDb supplies Rotten Tomatoes and Metacritic for the first `--omdb-limit` titles. JustWatch search fills each offer with the provider's own URL, which opens the service app on mobile when the provider supports universal links. The same run refreshes each title's `title_cast` rows and its `person_fts` names. Output is split into idempotent SQL chunks.
+`scripts/ingest.ts` pages the configured providers for one country, ranks the union by popularity, and expands each title with `append_to_response=external_ids,watch/providers,translations,release_dates,credits,keywords,videos,images,alternative_titles`. It requests English metadata by default; pass `--language=sv-SE` only for a deliberately localized run. Pass `--region=DK` to choose the country. Offer rows are keyed by region, so the five Nordic catalogs share one title table. IMDb scores come from the daily `datasets.imdbws.com` ratings file, so they cost no API requests. OMDb supplies Rotten Tomatoes and Metacritic for the first `--omdb-limit` titles. JustWatch search fills each offer with the provider's own URL, which opens the service app on mobile when the provider supports universal links. The same run refreshes each title's `title_cast` rows and its `person_fts` names, and writes one curated `title_extra` document. Output is split into idempotent SQL chunks.
 
 After availability, a coming-soon pass asks TMDB discover for movies whose regional digital release (`with_release_type=4`) falls in the next `--upcoming-days` (default 90) and stores the top `--upcoming-limit` (default 40) by popularity. It writes no offers and never deletes existing ones, so the catalog can show `/?comingSoon=1` before anything is streamable. Disable the pass with `--no-upcoming`.
 
 `scripts/backfill-credits.ts` fills credits for titles that have none. It reads the title list from D1, fetches TMDB credits with `append_to_response=credits`, and writes idempotent chunks under `db/generated/credits.part-*.sql`. Generate them with `--dry-run`, then apply with `CONFIRM=1 pnpm credits:apply:prd`. Pass `--limit` or `--offset` for a batch, and `--all` to refresh titles that already have credits.
+
+### Refresh existing titles
+
+`--existing` walks the titles already in D1 instead of discovering new ones. It reads `id`, `tmdb_id`, and `kind` read-only, fetches one TMDB detail per title with the same appended blocks as ingest, and rewrites title fields, genres, ratings, offers for every region in `--regions`, credits, `person_fts`, `title_fts`, and `title_extra`. It cannot add titles.
+
+```sh
+pnpm refresh:titles -- --limit=20
+pnpm refresh:titles -- --dry-run --limit=5 --omdb-limit=1
+```
+
+- `pnpm refresh:titles` targets the local D1. Pass `--persist-to=DIR` to run against a copied local state.
+- `--regions=SE,DK,FI,NO,IS` defaults to all five. Each title gets one TMDB call; offers are cleared and rewritten per region, so a region with no offers ends with zero rows. The title-level `release_date` and `release_type` use the first region in the list.
+- `--limit` and `--offset` process a stable `ORDER BY id` window. Chunks apply as they are written and `db/generated/refresh.state.json` records the next offset. Use `--resume` to continue after a failure. Remove the state file or pass `--offset=0` to start over.
+- `--max-age-days=N` skips titles written in the last N days. The default 0 refreshes everything.
+- `--omdb-limit=900` caps Rotten Tomatoes and Metacritic calls for the whole run. Titles that already have an RT score are skipped unless `--all-ratings`. A dry-run makes no OMDb calls unless `--omdb-limit` is explicit. IMDb scores still come from the bulk dataset.
+- JustWatch is off by default. Pass `--justwatch` to fill provider deep links; TMDB availability still refreshes without it.
+- Remote apply refuses to run without `CONFIRM=1`. `pnpm refresh:apply:prd` adds that guard and uses the `prd` Doppler config.
+
+The full production refresh is migration first, then one pass:
+
+```sh
+pnpm db:migrate:remote
+CONFIRM=1 pnpm refresh:apply:prd
+```
+
+Pass `--limit=200` for the first batches and `--resume` for the rest. The OMDb cap is per run, so a second run fills the Rotten Tomatoes rows the first run deferred.
 
 ```sh
 pnpm ingest:dry -- --region=DK --pages=1 --limit=20

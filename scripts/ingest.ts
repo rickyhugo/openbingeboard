@@ -2,18 +2,24 @@ import {
   createReadStream,
   existsSync,
   mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { createInterface } from "node:readline";
 import { createGunzip } from "node:zlib";
-import { dirname } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   creditStatements,
   toTitleCredits,
   type TitleCredit,
   type TmdbCreditDetail,
 } from "./lib/credits";
+import { d1Apply, d1Query } from "./lib/d1";
+import { buildTitleExtra } from "./lib/extras";
 
 type Kind = "movie" | "series";
 type Monetization = "flatrate" | "rent" | "buy" | "ads" | "free";
@@ -62,6 +68,7 @@ interface Title {
   credits: TitleCredit[];
   offers: Offer[];
   ratings: Rating[];
+  extra: string | null;
 }
 
 interface TmdbProvider {
@@ -190,14 +197,34 @@ function numberArg(name: string, fallback: number): number {
   return Number.isFinite(value) ? value : fallback;
 }
 
+function parseRegions(value: string): string[] {
+  return [
+    ...new Set(
+      value
+        .split(",")
+        .map((item) => item.trim().toUpperCase())
+        .filter(Boolean),
+    ),
+  ];
+}
+
+const existingMode = args.has("existing");
 const region = args.get("region") ?? process.env.REGION ?? "SE";
 const language = args.get("language") ?? "en-US";
 const pages = numberArg("pages", 10);
-const limit = numberArg("limit", 5000);
-const omdbLimit = numberArg("omdb-limit", 200);
+const limit = numberArg(
+  "limit",
+  existingMode ? Number.POSITIVE_INFINITY : 5000,
+);
+const omdbLimit = numberArg("omdb-limit", existingMode ? 900 : 200);
 const maxPriority = numberArg("max-priority", 20);
-const chunkBytes = numberArg("chunk-bytes", 4_000_000);
-const out = args.get("out") ?? "db/generated/ingest";
+const chunkBytes = numberArg(
+  "chunk-bytes",
+  existingMode ? 1_500_000 : 4_000_000,
+);
+const out =
+  args.get("out") ??
+  (existingMode ? "db/generated/refresh" : "db/generated/ingest");
 const dryRun = args.get("dry-run") === "true";
 const useImdb = args.get("no-imdb") !== "true";
 const useJustWatch = args.get("no-justwatch") !== "true";
@@ -207,6 +234,30 @@ const includeUpcoming = args.get("no-upcoming") !== "true";
 const upcomingDays = numberArg("upcoming-days", 90);
 const upcomingPages = numberArg("upcoming-pages", 3);
 const upcomingLimit = numberArg("upcoming-limit", 40);
+
+// Refresh mode. Reads the catalogue back from D1, fetches one TMDB detail per
+// title, and rewrites every row the normal ingest writes. It never discovers
+// new titles, so it cannot grow the catalogue.
+const local = args.has("local");
+const persistTo = args.get("persist-to");
+const offset = Math.max(0, Math.floor(numberArg("offset", 0)));
+const maxAgeDays = Math.max(0, numberArg("max-age-days", 0));
+const refreshConcurrency = Math.max(
+  1,
+  Math.min(8, Math.round(numberArg("concurrency", 4))),
+);
+const refreshDelay = Math.max(0, numberArg("delay", 100));
+const chunkTitles = Math.max(1, Math.floor(numberArg("chunk-titles", 200)));
+const allRatings = args.has("all-ratings");
+const noOmdb = args.has("no-omdb");
+const refreshJustWatch = args.has("justwatch");
+const resume = args.has("resume");
+const refreshRegions = parseRegions(
+  args.get("regions") ??
+    process.env.REGIONS ??
+    (args.has("region") ? region : "SE,DK,FI,NO,IS"),
+);
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 const providerArg = args.get("providers");
 const providerMode: ProviderMode =
@@ -390,7 +441,7 @@ async function titleDetail(kind: Kind, id: number) {
   return tmdb<TmdbDetail>("/" + mediaPath(kind) + "/" + id, {
     language,
     append_to_response:
-      "external_ids,watch/providers,translations,release_dates,credits",
+      "external_ids,watch/providers,translations,release_dates,credits,keywords,videos,images,alternative_titles",
   });
 }
 
@@ -399,10 +450,12 @@ async function titleDetail(kind: Kind, id: number) {
 // until a cinema pass exists.
 function digitalRelease(
   detail: TmdbDetail,
+  releaseRegion = region,
 ): { date: string; type: number } | null {
   const releases =
-    detail.release_dates?.results?.find((entry) => entry.iso_3166_1 === region)
-      ?.release_dates ?? [];
+    detail.release_dates?.results?.find(
+      (entry) => entry.iso_3166_1 === releaseRegion,
+    )?.release_dates ?? [];
   const date = releases
     .filter((entry) => entry.type === 4 && entry.release_date)
     .map((entry) => entry.release_date!.slice(0, 10))
@@ -415,13 +468,15 @@ function toTitle(
   kind: Kind,
   detail: TmdbDetail,
   fallbackPopularity: number,
+  titleRegion = region,
+  extra?: string | null,
 ): Title {
-  const watch = detail["watch/providers"]?.results?.[region];
+  const watch = detail["watch/providers"]?.results?.[titleRegion];
   // TMDB omits the regional watch link for some titles, and the JustWatch
   // scrape can miss a provider. Always keep a page to open.
   const watchLink =
     watch?.link ??
-    `https://www.themoviedb.org/${mediaPath(kind)}/${detail.id}/watch?locale=${region}`;
+    `https://www.themoviedb.org/${mediaPath(kind)}/${detail.id}/watch?locale=${titleRegion}`;
   const offers: Offer[] = [];
 
   for (const monetization of MONETIZATIONS) {
@@ -442,7 +497,7 @@ function toTitle(
   const releaseDate =
     kind === "movie" ? detail.release_date : detail.first_air_date;
   const parsedYear = Number.parseInt(releaseDate?.slice(0, 4) ?? "", 10);
-  const digital = kind === "movie" ? digitalRelease(detail) : null;
+  const digital = kind === "movie" ? digitalRelease(detail, titleRegion) : null;
   const runtime =
     kind === "movie"
       ? (detail.runtime ?? null)
@@ -486,6 +541,7 @@ function toTitle(
     credits,
     offers,
     ratings: [],
+    extra: extra === undefined ? buildTitleExtra(kind, detail) : extra,
   } satisfies Title;
 }
 
@@ -564,13 +620,61 @@ async function omdb(imdbId: string) {
   return result;
 }
 
+function addBaseRatings(title: Title, imdb: Map<string, ImdbRating>) {
+  if (title.imdbId && imdb.has(title.imdbId)) {
+    const rating = imdb.get(title.imdbId)!;
+    title.ratings.push({
+      source: "imdb",
+      score: rating.rating,
+      scale: 10,
+      votes: rating.votes,
+      url: "https://www.imdb.com/title/" + title.imdbId + "/",
+    });
+  }
+
+  if (title.tmdbVote !== null) {
+    title.ratings.push({
+      source: "tmdb",
+      score: title.tmdbVote,
+      scale: 10,
+      votes: title.tmdbVotes,
+      url: null,
+    });
+  }
+}
+
+function addOmdbRatings(
+  title: Title,
+  scores: { rt?: number; mc?: number } | null,
+) {
+  if (scores?.rt !== undefined) {
+    title.ratings.push({
+      source: "rt",
+      score: scores.rt,
+      scale: 100,
+      votes: null,
+      url: null,
+    });
+  }
+  if (scores?.mc !== undefined) {
+    title.ratings.push({
+      source: "metacritic",
+      score: scores.mc,
+      scale: 100,
+      votes: null,
+      url: null,
+    });
+  }
+}
+
 async function justwatchLinks(
   title: Title,
+  linkRegion = region,
 ): Promise<Map<string, string> | null> {
   const body = JSON.stringify({
     query: JUSTWATCH_QUERY,
     variables: {
-      country: region,
+      country: linkRegion,
       language: "en",
       first: 5,
       filter: { searchQuery: title.searchTitle },
@@ -637,11 +741,18 @@ function providerStatement(provider: Provider) {
   return `INSERT INTO provider (id, name, logo_path, display_priority) VALUES (${values}) ON CONFLICT(id) DO UPDATE SET name=excluded.name, logo_path=excluded.logo_path, display_priority=excluded.display_priority;`;
 }
 
+interface SqlSink {
+  add(statement: string): void;
+}
+
 function writeTitle(
-  writer: SqlWriter,
+  writer: SqlSink,
   title: Title,
   timestamp: number,
-  options: { preserveOffers?: boolean } = {},
+  options: {
+    preserveOffers?: boolean;
+    offersByRegion?: { region: string; offers: Offer[] }[];
+  } = {},
 ) {
   const id = sqlString(title.id);
 
@@ -670,6 +781,14 @@ function writeTitle(
     ON CONFLICT(id) DO UPDATE SET name=excluded.name, original_name=excluded.original_name, year=excluded.year, overview=excluded.overview, poster_path=excluded.poster_path, backdrop_path=excluded.backdrop_path, runtime=excluded.runtime, tmdb_vote=excluded.tmdb_vote, tmdb_votes=excluded.tmdb_votes, popularity=excluded.popularity, imdb_id=excluded.imdb_id, release_date=COALESCE(excluded.release_date, title.release_date), release_type=COALESCE(excluded.release_type, title.release_type), updated_at=excluded.updated_at;`,
   );
 
+  // One curated JSON document per title. Absent extras leave the previous row
+  // alone instead of writing a null payload.
+  if (title.extra) {
+    writer.add(
+      `INSERT INTO title_extra (title_id, data, updated_at) VALUES (${id}, ${sqlString(title.extra)}, ${sqlNumber(timestamp)}) ON CONFLICT(title_id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at;`,
+    );
+  }
+
   writer.add(`DELETE FROM title_genre WHERE title_id = ${id};`);
   for (const genre of title.genres) {
     writer.add(
@@ -686,26 +805,37 @@ function writeTitle(
     writer.add(statement);
   }
 
+  // The refresh path supplies one offer list per region. The normal path
+  // supplies the single configured region. Either way a refresh clears the
+  // region first, so a title that lost its availability cannot keep stale rows.
+  const regionalOffers = options.offersByRegion ?? [
+    { region, offers: title.offers },
+  ];
+
   // The coming-soon pass only knows future release dates, not offers. Leave
   // existing rows untouched so a second pass cannot wipe availability.
   if (!options.preserveOffers) {
-    writer.add(
-      `DELETE FROM offer WHERE title_id = ${id} AND region = ${sqlString(region)};`,
-    );
+    for (const entry of regionalOffers) {
+      writer.add(
+        `DELETE FROM offer WHERE title_id = ${id} AND region = ${sqlString(entry.region)};`,
+      );
+    }
   }
-  for (const offer of title.offers) {
-    writer.add(providerStatement(offer.provider));
-    const values = [
-      id,
-      sqlNumber(offer.provider.id),
-      sqlString(region),
-      sqlString(offer.monetization),
-      sqlString(offer.link),
-      sqlNumber(timestamp),
-    ].join(", ");
-    writer.add(
-      `INSERT INTO offer (title_id, provider_id, region, monetization, link, updated_at) VALUES (${values}) ON CONFLICT(title_id, provider_id, region, monetization) DO UPDATE SET link=COALESCE(excluded.link, offer.link), updated_at=excluded.updated_at;`,
-    );
+  for (const entry of regionalOffers) {
+    for (const offer of entry.offers) {
+      writer.add(providerStatement(offer.provider));
+      const values = [
+        id,
+        sqlNumber(offer.provider.id),
+        sqlString(entry.region),
+        sqlString(offer.monetization),
+        sqlString(offer.link),
+        sqlNumber(timestamp),
+      ].join(", ");
+      writer.add(
+        `INSERT INTO offer (title_id, provider_id, region, monetization, link, updated_at) VALUES (${values}) ON CONFLICT(title_id, provider_id, region, monetization) DO UPDATE SET link=COALESCE(excluded.link, offer.link), updated_at=excluded.updated_at;`,
+      );
+    }
   }
 
   for (const rating of title.ratings) {
@@ -734,7 +864,388 @@ function writeTitle(
   );
 }
 
+interface ExistingTitleRow {
+  id: string;
+  tmdb_id: number;
+  kind: Kind;
+  updated_at: number;
+  has_rt: number;
+}
+
+interface RefreshOffers {
+  region: string;
+  offers: Offer[];
+}
+
+interface RefreshResult {
+  row: ExistingTitleRow;
+  title: Title;
+  offers: RefreshOffers[];
+}
+
+interface RefreshState {
+  offset?: number;
+  regions?: string[];
+}
+
+class ArraySink implements SqlSink {
+  statements: string[] = [];
+  bytes = 0;
+
+  add(statement: string) {
+    this.statements.push(statement);
+    this.bytes += statement.length + 1;
+  }
+}
+
+const padPart = (value: number) => String(value).padStart(3, "0");
+
+function readRefreshState(path: string): RefreshState | null {
+  if (!existsSync(path)) return null;
+  try {
+    return JSON.parse(readFileSync(path, "utf8")) as RefreshState;
+  } catch {
+    return null;
+  }
+}
+
+async function runExisting() {
+  if (refreshRegions.length === 0) {
+    throw new Error("No regions configured for the refresh.");
+  }
+  const invalidRegions = refreshRegions.filter(
+    (code) => !/^[A-Z]{2}$/.test(code),
+  );
+  if (invalidRegions.length > 0) {
+    throw new Error("Invalid region codes: " + invalidRegions.join(", "));
+  }
+
+  const d1Options = { local, persistTo };
+  const refreshOut = resolve(root, out);
+  const dir = dirname(refreshOut);
+  const prefix = basename(refreshOut);
+  mkdirSync(dir, { recursive: true });
+
+  for (const file of readdirSync(dir)) {
+    if (file.startsWith(prefix + ".part-") && file.endsWith(".sql")) {
+      rmSync(join(dir, file));
+    }
+  }
+
+  const statePath = join(dir, prefix + ".state.json");
+  const target = local ? "local" : "remote";
+
+  if (!dryRun && !local && process.env.CONFIRM !== "1") {
+    console.error("Refusing to write to the remote D1 database.");
+    console.error(
+      "Set CONFIRM=1 to apply, or add --dry-run to generate SQL only.",
+    );
+    process.exit(1);
+  }
+
+  const startedAt = Math.floor(Date.now() / 1000);
+  log(
+    `refresh: reading titles from ${target} D1 (regions ${refreshRegions.join(", ")})`,
+  );
+
+  const rows = await d1Query<ExistingTitleRow>(
+    root,
+    `SELECT id, tmdb_id, kind, updated_at,
+      EXISTS(SELECT 1 FROM rating r WHERE r.title_id = title.id AND r.source = 'rt') AS has_rt
+    FROM title ORDER BY id`,
+    d1Options,
+  );
+
+  const cutoff =
+    maxAgeDays > 0 ? startedAt - Math.floor(maxAgeDays * 86_400) : null;
+  const eligible =
+    cutoff === null ? rows : rows.filter((row) => row.updated_at < cutoff);
+  const skippedFresh = rows.length - eligible.length;
+
+  let start = offset;
+  if (resume && !args.has("offset")) {
+    const state = readRefreshState(statePath);
+    const savedOffset = state?.offset;
+    if (
+      state &&
+      typeof savedOffset === "number" &&
+      Number.isFinite(savedOffset)
+    ) {
+      if (
+        Array.isArray(state.regions) &&
+        state.regions.join(",") !== refreshRegions.join(",")
+      ) {
+        log(
+          `resume state regions ${state.regions.join(",")} differ from ${refreshRegions.join(",")}; starting at 0`,
+        );
+        start = 0;
+      } else {
+        start = Math.max(0, Math.floor(savedOffset));
+        log("resuming at offset " + start);
+      }
+    } else {
+      log("no refresh state to resume; starting at offset " + start);
+    }
+  }
+
+  const window = eligible.slice(
+    start,
+    Number.isFinite(limit) ? start + limit : undefined,
+  );
+
+  log(
+    `${eligible.length} of ${rows.length} titles eligible, ${skippedFresh} refreshed within ${maxAgeDays}d, processing ${window.length} from offset ${start}`,
+  );
+
+  if (window.length === 0) {
+    log("nothing to do");
+    return;
+  }
+
+  const imdb = useImdb
+    ? await loadImdbRatings()
+    : new Map<string, ImdbRating>();
+  if (useImdb) log("IMDb ratings loaded: " + imdb.size);
+
+  const results: (RefreshResult | null)[] = new Array(window.length).fill(null);
+  const failedIds: string[] = [];
+  let next = 0;
+  let done = 0;
+  let failures = 0;
+
+  const worker = async () => {
+    while (true) {
+      const index = next;
+      next += 1;
+      if (index >= window.length) return;
+      const row = window[index];
+      try {
+        const detail = await titleDetail(row.kind, row.tmdb_id);
+        // A 200 without the appended blocks would wipe stored rows, so treat
+        // it as a failed fetch and leave the title untouched.
+        if (!detail["watch/providers"]?.results) {
+          throw new Error("TMDB detail is missing watch/providers");
+        }
+        if (!detail.credits) {
+          throw new Error("TMDB detail is missing credits");
+        }
+
+        const extra = buildTitleExtra(row.kind, detail);
+        const regional = refreshRegions.map((titleRegion) =>
+          toTitle(row.kind, detail, 0, titleRegion, extra),
+        );
+        const title = regional[0];
+        addBaseRatings(title, imdb);
+        results[index] = {
+          row,
+          title,
+          offers: refreshRegions.map((titleRegion, titleIndex) => ({
+            region: titleRegion,
+            offers: regional[titleIndex].offers,
+          })),
+        };
+      } catch (error) {
+        failures += 1;
+        failedIds.push(row.id);
+        log("failed " + row.id + ": " + (error as Error).message);
+      }
+
+      done += 1;
+      if (done % 25 === 0 || done === window.length) {
+        log(`fetched ${done}/${window.length} (${failures} failed)`);
+      }
+      await sleep(refreshDelay);
+    }
+  };
+
+  await Promise.all(
+    Array.from({ length: Math.min(refreshConcurrency, window.length) }, worker),
+  );
+
+  // OMDb is the only paid-quota source. Skip titles that already have a
+  // Rotten Tomatoes score unless --all-ratings, and stop at the cap. A dry-run
+  // makes no calls unless the limit is explicit, so a preview cannot burn the
+  // day's quota.
+  const omdbCap =
+    noOmdb || !omdbToken
+      ? 0
+      : dryRun && !args.has("omdb-limit")
+        ? 0
+        : omdbLimit;
+  if (dryRun && omdbCap === 0 && omdbToken && !noOmdb && omdbLimit > 0) {
+    log("OMDb disabled in dry-run; pass --omdb-limit=N to preview ratings");
+  }
+
+  if (!noOmdb && !omdbToken) {
+    log("OMDb key missing; Rotten Tomatoes and Metacritic are skipped");
+  }
+
+  let omdbCalls = 0;
+  let omdbSkipped = 0;
+  let omdbDeferred = 0;
+  let omdbDisabled = false;
+  for (const result of results) {
+    if (!result?.title.imdbId) continue;
+    if (!allRatings && result.row.has_rt) {
+      omdbSkipped += 1;
+      continue;
+    }
+    if (omdbDisabled || omdbCalls >= omdbCap) {
+      omdbDeferred += 1;
+      continue;
+    }
+    omdbCalls += 1;
+    try {
+      const scores = await omdb(result.title.imdbId);
+      addOmdbRatings(result.title, scores);
+    } catch (error) {
+      log("OMDb failed " + result.row.id + ": " + (error as Error).message);
+      if ((error as Error).message.toLowerCase().includes("invalid api key")) {
+        omdbDisabled = true;
+        log("OMDb disabled after an invalid API key");
+      }
+    }
+    await sleep(50);
+  }
+
+  // JustWatch is optional because it is the slowest and most fragile step.
+  // Offers still refresh from TMDB when it is off.
+  let deepLinkCount = 0;
+  let justWatchFailures = 0;
+  let justWatchDisabled = !refreshJustWatch;
+  if (refreshJustWatch) {
+    for (const result of results) {
+      if (!result) continue;
+      for (const entry of result.offers) {
+        if (justWatchDisabled || entry.offers.length === 0) continue;
+        const deepLinks = await justwatchLinks(result.title, entry.region);
+        if (deepLinks === null) {
+          justWatchFailures += 1;
+          if (justWatchFailures >= 5) {
+            justWatchDisabled = true;
+            log("JustWatch disabled after 5 failures");
+          }
+        } else {
+          for (const offer of entry.offers) {
+            const deepLink =
+              deepLinks.get(offer.provider.id + ":" + offer.monetization) ??
+              null;
+            // Keep TMDB's JustWatch page as the fallback when the provider
+            // specific search has no match.
+            offer.link = deepLink ?? offer.link;
+            if (deepLink) {
+              deepLinkCount += 1;
+            }
+          }
+        }
+        await sleep(justwatchDelay);
+      }
+    }
+  }
+
+  let buffer: string[] = [];
+  let bufferBytes = 0;
+  let bufferTitles = 0;
+  let chunkIndex = 0;
+  let refreshed = 0;
+  let offers = 0;
+  let statements = 0;
+  let lastBuffered = -1;
+
+  const writeState = (nextOffset: number) => {
+    if (dryRun) return;
+    try {
+      writeFileSync(
+        statePath,
+        JSON.stringify(
+          {
+            offset: nextOffset,
+            total: eligible.length,
+            regions: refreshRegions,
+            updatedAt: Math.floor(Date.now() / 1000),
+          },
+          null,
+          2,
+        ) + "\n",
+      );
+    } catch (error) {
+      log("could not write refresh state: " + (error as Error).message);
+    }
+  };
+
+  const flush = async () => {
+    if (buffer.length === 0) return;
+    chunkIndex += 1;
+    const name = `${prefix}.part-${padPart(chunkIndex)}.sql`;
+    const path = join(dir, name);
+    writeFileSync(path, buffer.join("\n") + "\n");
+    log(`chunk ${name} (${bufferTitles} titles, ${buffer.length} statements)`);
+    if (!dryRun) {
+      await d1Apply(root, path, d1Options);
+      log(`applied ${name}`);
+      writeState(start + lastBuffered + 1);
+    }
+    buffer = [];
+    bufferBytes = 0;
+    bufferTitles = 0;
+  };
+
+  for (const [index, result] of results.entries()) {
+    if (!result) continue;
+
+    const sink = new ArraySink();
+    writeTitle(sink, result.title, startedAt, {
+      offersByRegion: result.offers,
+    });
+
+    if (
+      bufferTitles > 0 &&
+      (bufferBytes + sink.bytes > chunkBytes || bufferTitles >= chunkTitles)
+    ) {
+      await flush();
+    }
+
+    buffer.push(...sink.statements);
+    bufferBytes += sink.bytes;
+    bufferTitles += 1;
+    lastBuffered = index;
+    statements += sink.statements.length;
+    refreshed += 1;
+    const titleOffers = result.offers.reduce(
+      (count, entry) => count + entry.offers.length,
+      0,
+    );
+    offers += titleOffers;
+    log(
+      `title ${index + 1}/${window.length} ${result.row.id} offers=${titleOffers}`,
+    );
+  }
+
+  await flush();
+  if (!dryRun && refreshed > 0) writeState(start + window.length);
+
+  const seconds = (Date.now() / 1000 - startedAt).toFixed(1);
+  log(
+    `done: ${refreshed} titles, ${offers} offers, ${deepLinkCount} deep links, ${failures} failed, ${omdbCalls} OMDb calls (${omdbSkipped} already rated, ${omdbDeferred} deferred by limit), ${statements} statements, ${chunkIndex} chunks, ${seconds}s`,
+  );
+  if (failedIds.length > 0) {
+    log("failed ids: " + failedIds.join(", "));
+  }
+  if (dryRun) {
+    log("dry run: nothing applied; files in " + dir);
+  } else {
+    log(`resume with --resume (offset ${start + window.length})`);
+  }
+
+  if (refreshed === 0 && failures > 0) process.exit(1);
+}
+
 async function main() {
+  if (existingMode) {
+    await runExisting();
+    return;
+  }
+
   const startedAt = Math.floor(Date.now() / 1000);
   const providers = await resolveProviders();
 
@@ -805,48 +1316,12 @@ async function main() {
 
   // Shared by the availability and coming-soon passes.
   const enrich = async (title: Title) => {
-    if (title.imdbId && imdb.has(title.imdbId)) {
-      const rating = imdb.get(title.imdbId)!;
-      title.ratings.push({
-        source: "imdb",
-        score: rating.rating,
-        scale: 10,
-        votes: rating.votes,
-        url: "https://www.imdb.com/title/" + title.imdbId + "/",
-      });
-    }
-
-    if (title.tmdbVote !== null) {
-      title.ratings.push({
-        source: "tmdb",
-        score: title.tmdbVote,
-        scale: 10,
-        votes: title.tmdbVotes,
-        url: null,
-      });
-    }
+    addBaseRatings(title, imdb);
 
     if (title.imdbId && omdbToken && omdbCalls < omdbLimit) {
       const scores = await omdb(title.imdbId);
       omdbCalls += 1;
-      if (scores?.rt !== undefined) {
-        title.ratings.push({
-          source: "rt",
-          score: scores.rt,
-          scale: 100,
-          votes: null,
-          url: null,
-        });
-      }
-      if (scores?.mc !== undefined) {
-        title.ratings.push({
-          source: "metacritic",
-          score: scores.mc,
-          scale: 100,
-          votes: null,
-          url: null,
-        });
-      }
+      addOmdbRatings(title, scores);
       await sleep(50);
     }
   };
