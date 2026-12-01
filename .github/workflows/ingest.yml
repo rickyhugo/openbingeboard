@@ -45,7 +45,14 @@ jobs:
         with:
           install: true
 
-      - run: pnpm install --frozen-lockfile
+      - name: Install dependencies
+        run: |
+          for attempt in 1 2 3; do
+            pnpm install --frozen-lockfile && exit 0
+            echo "install attempt $attempt failed, retrying in 15s"
+            sleep 15
+          done
+          exit 1
 
       - name: Require ingest secrets
         run: |
