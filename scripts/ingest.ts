@@ -604,7 +604,10 @@ async function omdb(imdbId: string) {
 
   const body = (await response.json()) as OmdbResponse;
   if (body.Response === "False") {
-    if ((body.Error ?? "").toLowerCase().includes("invalid api key")) {
+    const error = (body.Error ?? "request failed").toLowerCase();
+    // A quota error ends the quota for everyone until UTC midnight. Stop
+    // calling so a run does not spend its whole budget on rejected requests.
+    if (error.includes("invalid api key") || error.includes("request limit")) {
       throw new Error("OMDb: " + (body.Error ?? "request failed"));
     }
     return null;
@@ -1100,9 +1103,17 @@ async function runExisting() {
       addOmdbRatings(result.title, scores);
     } catch (error) {
       log("OMDb failed " + result.row.id + ": " + (error as Error).message);
-      if ((error as Error).message.toLowerCase().includes("invalid api key")) {
+      const message = (error as Error).message.toLowerCase();
+      if (
+        message.includes("invalid api key") ||
+        message.includes("request limit")
+      ) {
         omdbDisabled = true;
-        log("OMDb disabled after an invalid API key");
+        log(
+          message.includes("request limit")
+            ? "OMDb daily limit reached; remaining titles deferred to a later run"
+            : "OMDb disabled after an invalid API key",
+        );
       }
     }
     await sleep(50);
@@ -1310,6 +1321,7 @@ async function main() {
   let titles = 0;
   let offers = 0;
   let omdbCalls = 0;
+  let omdbDisabled = false;
   let deepLinkCount = 0;
   let justWatchFailures = 0;
   let justWatchDisabled = !useJustWatch;
@@ -1318,10 +1330,25 @@ async function main() {
   const enrich = async (title: Title) => {
     addBaseRatings(title, imdb);
 
-    if (title.imdbId && omdbToken && omdbCalls < omdbLimit) {
-      const scores = await omdb(title.imdbId);
+    if (title.imdbId && omdbToken && !omdbDisabled && omdbCalls < omdbLimit) {
       omdbCalls += 1;
-      addOmdbRatings(title, scores);
+      try {
+        addOmdbRatings(title, await omdb(title.imdbId));
+      } catch (error) {
+        log("OMDb failed " + title.id + ": " + (error as Error).message);
+        const message = (error as Error).message.toLowerCase();
+        if (
+          message.includes("invalid api key") ||
+          message.includes("request limit")
+        ) {
+          omdbDisabled = true;
+          log(
+            message.includes("request limit")
+              ? "OMDb daily limit reached; remaining titles deferred to a later run"
+              : "OMDb disabled after an invalid API key",
+          );
+        }
+      }
       await sleep(50);
     }
   };
