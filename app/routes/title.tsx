@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   data,
   isRouteErrorResponse,
@@ -62,6 +62,26 @@ function backLabel(from: string): string {
   return "Back to results";
 }
 
+// document.referrer covers a title opened in a new tab, where router state
+// does not exist. It describes the document that linked here, so the label
+// names that page rather than a generic "back".
+function referrerLabel(from: string): string {
+  const url = new URL(from, "http://localhost");
+  if (url.pathname.startsWith("/title/")) return "Back to the previous title";
+  if (url.pathname === "/" && !url.search) return "Back to the catalog";
+  if (
+    url.pathname === "/" ||
+    url.pathname === "/library/watched" ||
+    url.pathname === "/library/want" ||
+    url.searchParams.has("q") ||
+    url.searchParams.has("kind") ||
+    url.searchParams.has("providers")
+  ) {
+    return backLabel(from);
+  }
+  return "Back to the previous page";
+}
+
 export async function loader({ params, request }: Route.LoaderArgs) {
   const country = countryFromRequest(request);
   const title = await cached(`title:${country}:${params.id}`, 60_000, () =>
@@ -90,6 +110,8 @@ export default function Title({ loaderData }: Route.ComponentProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const [tabReferrer, setTabReferrer] = useState<string | null>(null);
+  const landingUrl = useRef(location.pathname + location.search);
 
   // Title-to-title navigation keeps this component mounted; start each page
   // at the top instead of inheriting the previous page's scroll offset.
@@ -110,6 +132,39 @@ export default function Title({ loaderData }: Route.ComponentProps) {
   const backToTitle = fromLabel
     ? "Back to " + fromLabel
     : "Back to the previous title";
+
+  // A link opened in a new tab carries no router state, but the browser still
+  // reports the linking document. Read it only on the URL this page landed on,
+  // since document.referrer does not change during client-side navigation.
+  useEffect(() => {
+    const current = location.pathname + location.search;
+    if (fromPath || current !== landingUrl.current) {
+      setTabReferrer(null);
+      return;
+    }
+    if (!document.referrer) return;
+    let url: URL;
+    try {
+      url = new URL(document.referrer);
+    } catch {
+      return;
+    }
+    const referrer = url.pathname + url.search;
+    if (url.origin !== window.location.origin || referrer === current) return;
+    setTabReferrer(referrer);
+  }, [fromPath, location.pathname, location.search]);
+  const backTarget =
+    fromTitle && fromPath
+      ? { to: fromPath, label: backToTitle, history: true }
+      : fromList
+        ? { to: fromList, label: backLabel(fromList), history: false }
+        : tabReferrer
+          ? {
+              to: tabReferrer,
+              label: referrerLabel(tabReferrer),
+              history: false,
+            }
+          : { to: "/", label: "Back to the catalog", history: false };
   const trailKind = fromList
     ? new URL(fromList, "http://localhost").searchParams.get("kind")
     : null;
@@ -146,26 +201,26 @@ export default function Title({ loaderData }: Route.ComponentProps) {
         topClassName="top-0"
         items={crumbs}
         leading={
-          fromTitle ? (
+          backTarget.history ? (
             <button
               type="button"
               onClick={() => navigate(-1)}
-              aria-label={backToTitle}
-              title={backToTitle}
+              aria-label={backTarget.label}
+              title={backTarget.label}
               className="-ml-1 grid size-6 shrink-0 place-items-center text-muted-foreground transition-colors hover:text-foreground"
             >
               <ArrowLeft weight="bold" className="size-4" />
             </button>
-          ) : fromList ? (
+          ) : (
             <Link
-              to={fromList}
-              aria-label={backLabel(fromList)}
-              title={backLabel(fromList)}
+              to={backTarget.to}
+              aria-label={backTarget.label}
+              title={backTarget.label}
               className="-ml-1 grid size-6 shrink-0 place-items-center text-muted-foreground transition-colors hover:text-foreground"
             >
               <ArrowLeft weight="bold" className="size-4" />
             </Link>
-          ) : null
+          )
         }
       />
 
