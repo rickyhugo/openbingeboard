@@ -5,9 +5,11 @@ const GRID =
   "mt-4 grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6";
 
 export function SimilarTitles({
+  sourceName,
   titles,
   offers,
 }: {
+  sourceName: string;
   titles: readonly TitleRow[];
   offers: Record<string, OfferRow[]>;
 }) {
@@ -22,6 +24,7 @@ export function SimilarTitles({
             key={title.id}
             title={title}
             offers={offers[title.id] ?? []}
+            fromLabel={sourceName}
           />
         ))}
       </div>

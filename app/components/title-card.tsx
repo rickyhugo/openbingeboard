@@ -8,9 +8,11 @@ import { formatReleaseDate, initials, posterUrl } from "~/lib/tmdb";
 export function TitleCard({
   title,
   offers,
+  fromLabel,
 }: {
   title: TitleRow;
   offers: OfferRow[];
+  fromLabel?: string;
 }) {
   const location = useLocation();
   const poster = posterUrl(title.posterPath);
@@ -25,7 +27,7 @@ export function TitleCard({
     <Link
       to={`/title/${encodeURIComponent(title.id)}`}
       prefetch="intent"
-      state={{ from: location.pathname + location.search }}
+      state={{ from: location.pathname + location.search, fromLabel }}
       className="group block focus-visible:outline-none"
     >
       <div className="relative aspect-[2/3] overflow-hidden border bg-muted">

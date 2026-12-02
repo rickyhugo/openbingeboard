@@ -1,5 +1,11 @@
 import { useLayoutEffect, useRef } from "react";
-import { data, isRouteErrorResponse, Link, useLocation } from "react-router";
+import {
+  data,
+  isRouteErrorResponse,
+  Link,
+  useLocation,
+  useNavigate,
+} from "react-router";
 import { ArrowLeft, ArrowUpRight } from "@phosphor-icons/react/dist/ssr";
 import { cn } from "cn";
 import { StickyBreadcrumbs } from "~/components/breadcrumbs";
@@ -82,6 +88,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 export default function Title({ loaderData }: Route.ComponentProps) {
   const { title, stats, country, similar } = loaderData;
   const location = useLocation();
+  const navigate = useNavigate();
   const scrollerRef = useRef<HTMLDivElement>(null);
 
   // Title-to-title navigation keeps this component mounted; start each page
@@ -89,14 +96,20 @@ export default function Title({ loaderData }: Route.ComponentProps) {
   useLayoutEffect(() => {
     scrollerRef.current?.scrollTo({ top: 0 });
   }, [location.pathname]);
-  const from = (location.state as { from?: string } | null)?.from;
-  // Only list routes earn the chip; title-to-title arrivals get nothing.
-  const fromList =
-    typeof from === "string" &&
-    from.startsWith("/") &&
-    !from.startsWith("/title/")
-      ? from
-      : undefined;
+  const { from, fromLabel } = (location.state ?? {}) as {
+    from?: string;
+    fromLabel?: string;
+  };
+  const fromPath =
+    typeof from === "string" && from.startsWith("/") ? from : undefined;
+  // A title referrer walks history, which keeps a chain of related titles
+  // unwindable and restores each page's original referrer. A list referrer
+  // links to the exact filtered URL instead.
+  const fromTitle = fromPath?.startsWith("/title/") ?? false;
+  const fromList = fromTitle ? undefined : fromPath;
+  const backToTitle = fromLabel
+    ? "Back to " + fromLabel
+    : "Back to the previous title";
   const trailKind = fromList
     ? new URL(fromList, "http://localhost").searchParams.get("kind")
     : null;
@@ -133,7 +146,17 @@ export default function Title({ loaderData }: Route.ComponentProps) {
         topClassName="top-0"
         items={crumbs}
         leading={
-          fromList ? (
+          fromTitle ? (
+            <button
+              type="button"
+              onClick={() => navigate(-1)}
+              aria-label={backToTitle}
+              title={backToTitle}
+              className="-ml-1 grid size-6 shrink-0 place-items-center text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <ArrowLeft weight="bold" className="size-4" />
+            </button>
+          ) : fromList ? (
             <Link
               to={fromList}
               aria-label={backLabel(fromList)}
@@ -277,7 +300,11 @@ export default function Title({ loaderData }: Route.ComponentProps) {
 
         {similar.titles.length >= 3 && (
           <section className="mx-auto max-w-7xl border-t border-border/70 px-4 py-8 md:py-10">
-            <SimilarTitles titles={similar.titles} offers={similar.offers} />
+            <SimilarTitles
+              sourceName={title.name}
+              titles={similar.titles}
+              offers={similar.offers}
+            />
           </section>
         )}
       </div>
