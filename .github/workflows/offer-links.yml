@@ -1,0 +1,67 @@
+name: Backfill offer links
+
+# Repairs offer rows that still hold TMDB's regional watch page instead of the
+# provider's own URL. Runs from a GitHub runner because JustWatch rate-limits
+# or blocks long local bursts. The script is idempotent and resumes by reading
+# the remaining fallback rows.
+
+on:
+  workflow_dispatch:
+    inputs:
+      region:
+        description: Optional region code (SE, DK, FI, NO, IS)
+        default: ""
+      limit:
+        description: Optional title/region group limit
+        default: ""
+  schedule:
+    - cron: "30 6 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: offer-links
+  cancel-in-progress: false
+
+jobs:
+  links:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CONFIRM: "1"
+      CI: "true"
+      REGION: ${{ inputs.region }}
+      LIMIT: ${{ inputs.limit }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5
+        with:
+          install: true
+
+      - name: Install dependencies
+        run: |
+          for attempt in 1 2 3; do
+            pnpm install --frozen-lockfile && exit 0
+            echo "install attempt $attempt failed, retrying in 15s"
+            sleep 15
+          done
+          exit 1
+
+      - name: Require secrets
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+
+      - name: Backfill provider links
+        run: |
+          args=(--delay=150)
+          if [ -n "$REGION" ]; then args+=("--region=$REGION"); fi
+          if [ -n "$LIMIT" ]; then args+=("--limit=$LIMIT"); fi
+          pnpm exec tsx scripts/backfill-offer-links.ts "${args[@]}"
