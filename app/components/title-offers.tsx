@@ -1,5 +1,6 @@
 import { EyeSlash } from "@phosphor-icons/react/dist/ssr";
 import { cn } from "cn";
+import { isFallbackOfferLink } from "~/lib/offer-link";
 import { ProviderChip } from "~/components/provider-chip";
 import { useProfile } from "~/components/profile-provider";
 import type { OfferRow } from "~/server/queries.server";
@@ -39,6 +40,12 @@ export function TitleOffers({ offers }: { offers: readonly OfferRow[] }) {
               {groupOffers.map((offer) => {
                 const inServices = selected.has(offer.providerId);
                 const dim = hasSelected && !inServices;
+                // A TMDB or JustWatch page is a directory, not the provider's
+                // offer, so it renders as a plain row without "Open".
+                const href =
+                  offer.link && !isFallbackOfferLink(offer.link)
+                    ? offer.link
+                    : null;
 
                 const content = (
                   <>
@@ -62,7 +69,7 @@ export function TitleOffers({ offers }: { offers: readonly OfferRow[] }) {
                         </span>
                       ) : null}
                     </div>
-                    {offer.link ? (
+                    {href ? (
                       <span
                         className={cn(
                           "shrink-0 text-xs font-medium text-muted-foreground group-hover:text-foreground",
@@ -83,9 +90,9 @@ export function TitleOffers({ offers }: { offers: readonly OfferRow[] }) {
                       dim && "bg-muted/20",
                     )}
                   >
-                    {offer.link ? (
+                    {href ? (
                       <a
-                        href={offer.link}
+                        href={href}
                         target="_blank"
                         rel="noreferrer"
                         className="group flex min-w-0 items-center justify-between gap-3 px-3 py-2 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"

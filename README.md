@@ -102,6 +102,8 @@ wrangler secret put BETTER_AUTH_SECRET
 | `pnpm import:apply:prd`       | Import explicit ids into remote D1 (needs `CONFIRM=1`)     |
 | `pnpm process:requests`       | Resolve and import requested titles (CI)                   |
 | `pnpm process:requests:local` | Resolve requests against local D1                          |
+| `pnpm links:backfill`         | Backfill provider offer links from JustWatch               |
+| `pnpm links:apply:prd`        | Apply the offer link backfill remotely (needs `CONFIRM=1`) |
 | `pnpm db:migrate:remote`      | Apply migrations to remote D1                              |
 | `hk check --all`              | Run the same checks as the pre-commit hook                 |
 
@@ -150,6 +152,8 @@ After availability, a coming-soon pass asks TMDB discover for movies whose regio
 
 `scripts/backfill-credits.ts` fills credits for titles that have none. It reads the title list from D1, fetches TMDB credits with `append_to_response=credits`, and writes idempotent chunks under `db/generated/credits.part-*.sql`. Generate them with `--dry-run`, then apply with `CONFIRM=1 pnpm credits:apply:prd`. Pass `--limit` or `--offset` for a batch, and `--all` to refresh titles that already have credits.
 
+Refresh and import keep provider deep links: refresh carries forward links already stored, and import asks JustWatch for new ones. Rows written before that behavior can still hold TMDB's regional watch page. `scripts/backfill-offer-links.ts` repairs them. It reads the remaining fallback rows, groups them by title and region, asks JustWatch for each provider's own URL, and updates only rows whose link is still the TMDB fallback. Every run reads the fallback rows again, so a rerun continues where the last one stopped and never overwrites a provider link. Preview with `pnpm links:backfill -- --dry-run --limit=100`, then repair the catalog with `CONFIRM=1 pnpm links:apply:prd`. Use `--local` or `--persist-to=DIR` for a copied local database, `--region=FI` to narrow the repair, and `--delay=200` to slow the requests. Groups with no JustWatch match stay fallback and are counted, and five consecutive JustWatch failures stop the run.
+
 ### Refresh existing titles
 
 `--existing` walks the titles already in D1 instead of discovering new ones. It reads `id`, `tmdb_id`, and `kind` read-only, fetches one TMDB detail per title with the same appended blocks as ingest, and rewrites title fields, genres, ratings, offers for every region in `--regions`, credits, `person_fts`, `title_fts`, and `title_extra`. It cannot add titles.
@@ -164,7 +168,7 @@ pnpm refresh:titles -- --dry-run --limit=5 --omdb-limit=1
 - `--limit` and `--offset` process a stable `ORDER BY id` window. Chunks apply as they are written and `db/generated/refresh.state.json` records the next offset. Use `--resume` to continue after a failure. Remove the state file or pass `--offset=0` to start over.
 - `--max-age-days=N` skips titles written in the last N days. The default 0 refreshes everything.
 - `--omdb-limit=900` caps Rotten Tomatoes and Metacritic calls for the whole run. Titles that already have an RT score are skipped unless `--all-ratings`. A dry-run makes no OMDb calls unless `--omdb-limit` is explicit. IMDb scores still come from the bulk dataset.
-- JustWatch is off by default. Pass `--justwatch` to fill provider deep links; TMDB availability still refreshes without it.
+- JustWatch is off by default. Pass `--justwatch` to refill provider deep links; without it, refresh preserves the provider links already stored instead of replacing them with TMDB's regional watch page. TMDB availability still refreshes either way.
 - Remote apply refuses to run without `CONFIRM=1`. `pnpm refresh:apply:prd` adds that guard and uses the `prd` Doppler config.
 
 The full production refresh is migration first, then one pass:
@@ -193,6 +197,7 @@ CONFIRM=1 pnpm import:apply:prd -- --imdb-id=tt1255953,tt2582782
 - `--dry-run` writes `db/generated/import.*.part-*.sql` without applying. Without it, `pnpm import:title` applies to local D1. Use `--persist-to=DIR` for a copied local state.
 - Re-running the same ids is idempotent. `--resume` skips titles recorded in `db/generated/import.state.json`.
 - OMDb fills Rotten Tomatoes and Metacritic when a key is present. Quota or invalid-key errors are logged and skipped, so the import still completes. Pass `--no-omdb` to skip it and `--no-imdb` to skip the bulk IMDb ratings file.
+- JustWatch fills provider deep links by default for every imported region. Pass `--no-justwatch` to skip those lookups and write TMDB's regional watch page.
 
 ```sh
 pnpm ingest:dry -- --region=DK --pages=1 --limit=20

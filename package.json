@@ -28,6 +28,8 @@
     "process:requests:local": "doppler run -- tsx scripts/process-title-requests.ts --local",
     "credits:backfill": "doppler run -- tsx scripts/backfill-credits.ts",
     "credits:apply:prd": "doppler run --config prd -- bash scripts/credits-apply.sh",
+    "links:backfill": "doppler run -- tsx scripts/backfill-offer-links.ts",
+    "links:apply:prd": "doppler run --config prd -- bash scripts/links-apply.sh",
     "embed:titles": "doppler run --config prd -- tsx scripts/embed-titles.ts",
     "embed:apply:prd": "doppler run --config prd -- bash scripts/embed-apply.sh",
     "models:sync": "tsx scripts/sync-models.ts",

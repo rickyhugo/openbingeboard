@@ -20,6 +20,8 @@ import {
 } from "./lib/credits";
 import { d1Apply, d1Query } from "./lib/d1";
 import { buildTitleExtra } from "./lib/extras";
+import { justwatchLinks } from "./lib/justwatch";
+import { isFallbackOfferLink } from "../app/lib/offer-link";
 
 type Kind = "movie" | "series";
 type Monetization = "flatrate" | "rent" | "buy" | "ads" | "free";
@@ -145,24 +147,6 @@ interface OmdbResponse {
   Ratings?: { Source: string; Value: string }[];
 }
 
-interface JwOffer {
-  monetizationType?: string;
-  standardWebURL?: string;
-  package?: { packageId?: number };
-}
-
-interface JwNode {
-  objectType?: string;
-  content?: { title?: string; originalReleaseYear?: number };
-  offers?: JwOffer[];
-}
-
-interface JwResponse {
-  data?: {
-    popularTitles?: { edges?: { node: JwNode }[] };
-  };
-}
-
 interface ImdbRating {
   rating: number;
   votes: number;
@@ -184,9 +168,6 @@ const DEFAULT_PROVIDERS = [
 const EXCLUDED_PROVIDERS = new Set([175, 1825, 1968, 2791]);
 const TMDB_BASE = "https://api.themoviedb.org/3";
 const IMDB_RATINGS_URL = "https://datasets.imdbws.com/title.ratings.tsv.gz";
-const JUSTWATCH_URL = "https://apis.justwatch.com/graphql";
-const JUSTWATCH_QUERY =
-  "query($country: Country!, $language: Language!, $first: Int!, $filter: TitleFilter) { popularTitles(country: $country, first: $first, filter: $filter) { edges { node { objectType content(country: $country, language: $language) { title originalReleaseYear } offers(country: $country, platform: WEB) { monetizationType standardWebURL package { packageId } } } } } }";
 
 const args = new Map<string, string>();
 const repeatedArgs = new Map<string, string[]>();
@@ -698,70 +679,6 @@ function addOmdbRatings(
   }
 }
 
-async function justwatchLinks(
-  title: Title,
-  linkRegion = region,
-): Promise<Map<string, string> | null> {
-  const body = JSON.stringify({
-    query: JUSTWATCH_QUERY,
-    variables: {
-      country: linkRegion,
-      language: "en",
-      first: 5,
-      filter: { searchQuery: title.searchTitle },
-    },
-  });
-
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      const response = await fetch(JUSTWATCH_URL, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "User-Agent":
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-        },
-        body,
-        signal: AbortSignal.timeout(15000),
-      });
-
-      if (!response.ok) {
-        if (response.status === 429 || response.status >= 500) {
-          await sleep(1000 * (attempt + 1));
-          continue;
-        }
-        return null;
-      }
-
-      const json = (await response.json()) as JwResponse;
-      const wanted = title.kind === "movie" ? "MOVIE" : "SHOW";
-      const nodes = (json.data?.popularTitles?.edges ?? [])
-        .map((edge) => edge.node)
-        .filter((node) => node.objectType === wanted);
-      const chosen =
-        (title.year
-          ? nodes.find(
-              (node) => node.content?.originalReleaseYear === title.year,
-            )
-          : undefined) ?? nodes[0];
-      const links = new Map<string, string>();
-
-      for (const offer of chosen?.offers ?? []) {
-        const providerId = offer.package?.packageId;
-        const monetization = offer.monetizationType?.toLowerCase();
-        if (!providerId || !monetization || !offer.standardWebURL) continue;
-        links.set(providerId + ":" + monetization, offer.standardWebURL);
-      }
-
-      return links;
-    } catch {
-      if (attempt === 0) await sleep(500);
-    }
-  }
-
-  return null;
-}
-
 function providerStatement(provider: Provider) {
   const values = [
     sqlNumber(provider.id),
@@ -1033,6 +950,46 @@ async function runExisting() {
     return;
   }
 
+  // A refresh deletes and rewrites offer rows. Keep provider links that are
+  // already stored so a missing JustWatch match cannot replace one with
+  // TMDB's regional watch page.
+  const linkKey = (
+    titleId: string,
+    offerRegion: string,
+    providerId: number,
+    monetization: string,
+  ) => titleId + "\n" + offerRegion + "\n" + providerId + "\n" + monetization;
+  const windowIds = new Set(window.map((row) => row.id));
+  const preservedLinks = new Map<string, string>();
+  const previousLinks = await d1Query<{
+    title_id: string;
+    region: string;
+    provider_id: number;
+    monetization: string;
+    link: string;
+  }>(
+    root,
+    `SELECT title_id, region, provider_id, monetization, link FROM offer
+      WHERE region IN (${refreshRegions.map((item) => sqlString(item)).join(", ")})
+        AND link IS NOT NULL
+        AND link NOT LIKE '%themoviedb.org%'
+        AND link NOT LIKE '%justwatch.com%'`,
+    d1Options,
+  );
+  for (const previous of previousLinks) {
+    if (!windowIds.has(previous.title_id)) continue;
+    preservedLinks.set(
+      linkKey(
+        previous.title_id,
+        previous.region,
+        previous.provider_id,
+        previous.monetization,
+      ),
+      previous.link,
+    );
+  }
+  log("preserving " + preservedLinks.size + " provider links");
+
   const imdb = useImdb
     ? await loadImdbRatings()
     : new Map<string, ImdbRating>();
@@ -1070,10 +1027,22 @@ async function runExisting() {
         results[index] = {
           row,
           title,
-          offers: refreshRegions.map((titleRegion, titleIndex) => ({
-            region: titleRegion,
-            offers: regional[titleIndex].offers,
-          })),
+          offers: refreshRegions.map((titleRegion, titleIndex) => {
+            const regionalOffers = regional[titleIndex].offers;
+            for (const offer of regionalOffers) {
+              if (offer.link && !isFallbackOfferLink(offer.link)) continue;
+              const preserved = preservedLinks.get(
+                linkKey(
+                  row.id,
+                  titleRegion,
+                  offer.provider.id,
+                  offer.monetization,
+                ),
+              );
+              if (preserved) offer.link = preserved;
+            }
+            return { region: titleRegion, offers: regionalOffers };
+          }),
         };
       } catch (error) {
         failures += 1;
@@ -1157,7 +1126,9 @@ async function runExisting() {
       if (!result) continue;
       for (const entry of result.offers) {
         if (justWatchDisabled || entry.offers.length === 0) continue;
-        const deepLinks = await justwatchLinks(result.title, entry.region);
+        const deepLinks = await justwatchLinks(result.title, entry.region, {
+          delayMs: justwatchDelay,
+        });
         if (deepLinks === null) {
           justWatchFailures += 1;
           if (justWatchFailures >= 5) {
@@ -1169,15 +1140,14 @@ async function runExisting() {
             const deepLink =
               deepLinks.get(offer.provider.id + ":" + offer.monetization) ??
               null;
-            // Keep TMDB's JustWatch page as the fallback when the provider
-            // specific search has no match.
+            // Keep the preserved provider link, or TMDB's watch page, when
+            // the provider-specific search has no match.
             offer.link = deepLink ?? offer.link;
             if (deepLink) {
               deepLinkCount += 1;
             }
           }
         }
-        await sleep(justwatchDelay);
       }
     }
   }
@@ -1531,6 +1501,47 @@ async function runImport() {
     await sleep(50);
   }
 
+  // Targeted imports are small batches (the request consumer sends at most
+  // 20 titles), so filling provider links here costs a few seconds and keeps
+  // new rows out of the TMDB fallback bucket.
+  let deepLinkCount = 0;
+  let justWatchFailures = 0;
+  let justWatchDisabled = !useJustWatch;
+  if (useJustWatch) {
+    for (const result of results) {
+      for (const entry of result.offers) {
+        if (justWatchDisabled || entry.offers.length === 0) continue;
+        const deepLinks = await justwatchLinks(result.title, entry.region, {
+          delayMs: justwatchDelay,
+        });
+        if (deepLinks === null) {
+          justWatchFailures += 1;
+          if (justWatchFailures >= 5) {
+            justWatchDisabled = true;
+            log("JustWatch disabled after 5 failures");
+          }
+        } else {
+          for (const offer of entry.offers) {
+            const deepLink =
+              deepLinks.get(offer.provider.id + ":" + offer.monetization) ??
+              null;
+            if (deepLink) {
+              offer.link = deepLink;
+              deepLinkCount += 1;
+            }
+          }
+        }
+      }
+    }
+    log(
+      "JustWatch deep links: " +
+        deepLinkCount +
+        " (" +
+        justWatchFailures +
+        " failed)",
+    );
+  }
+
   const importOut = resolve(root, out);
   const dir = dirname(importOut);
   const prefix = basename(importOut);
@@ -1660,6 +1671,8 @@ async function runImport() {
       " statements, " +
       chunks +
       " chunks, " +
+      deepLinkCount +
+      " deep links, " +
       omdbCalls +
       " OMDb calls, " +
       seconds +
@@ -1800,7 +1813,9 @@ async function main() {
 
       let linked = 0;
       if (!justWatchDisabled && title.offers.length > 0) {
-        const deepLinks = await justwatchLinks(title);
+        const deepLinks = await justwatchLinks(title, region, {
+          delayMs: justwatchDelay,
+        });
         if (deepLinks === null) {
           justWatchFailures += 1;
           if (justWatchFailures >= 5) {
@@ -1821,7 +1836,6 @@ async function main() {
             }
           }
         }
-        await sleep(justwatchDelay);
       }
 
       writeTitle(writer, title, startedAt);
