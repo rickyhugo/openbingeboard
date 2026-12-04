@@ -22,6 +22,8 @@
     "ingest:apply:prd": "doppler run --config prd -- bash scripts/ingest-apply.sh",
     "refresh:titles": "doppler run -- tsx scripts/ingest.ts --existing --local",
     "refresh:apply:prd": "doppler run --config prd -- bash scripts/refresh-apply.sh",
+    "import:title": "doppler run -- tsx scripts/ingest.ts --import --local",
+    "import:apply:prd": "doppler run --config prd -- bash scripts/import-apply.sh",
     "credits:backfill": "doppler run -- tsx scripts/backfill-credits.ts",
     "credits:apply:prd": "doppler run --config prd -- bash scripts/credits-apply.sh",
     "embed:titles": "doppler run --config prd -- tsx scripts/embed-titles.ts",

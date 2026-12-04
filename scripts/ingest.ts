@@ -134,6 +134,11 @@ interface DiscoverPage {
   results: DiscoverItem[];
 }
 
+interface TmdbFindResponse {
+  movie_results?: { id: number }[];
+  tv_results?: { id: number }[];
+}
+
 interface OmdbResponse {
   Response: "True" | "False";
   Error?: string;
@@ -184,10 +189,14 @@ const JUSTWATCH_QUERY =
   "query($country: Country!, $language: Language!, $first: Int!, $filter: TitleFilter) { popularTitles(country: $country, first: $first, filter: $filter) { edges { node { objectType content(country: $country, language: $language) { title originalReleaseYear } offers(country: $country, platform: WEB) { monetizationType standardWebURL package { packageId } } } } } }";
 
 const args = new Map<string, string>();
+const repeatedArgs = new Map<string, string[]>();
 for (const raw of process.argv.slice(2)) {
   if (raw === "--" || !raw.startsWith("--")) continue;
   const [name, value = "true"] = raw.replace(/^--/, "").split("=");
   args.set(name, value);
+  const values = repeatedArgs.get(name);
+  if (values) values.push(value);
+  else repeatedArgs.set(name, [value]);
 }
 
 function numberArg(name: string, fallback: number): number {
@@ -195,6 +204,18 @@ function numberArg(name: string, fallback: number): number {
   if (raw === undefined) return fallback;
   const value = Number(raw);
   return Number.isFinite(value) ? value : fallback;
+}
+
+// Repeatable options also accept a comma-separated list in one value.
+function listArg(name: string): string[] {
+  return [
+    ...new Set(
+      (repeatedArgs.get(name) ?? [])
+        .flatMap((value) => value.split(","))
+        .map((value) => value.trim())
+        .filter(Boolean),
+    ),
+  ];
 }
 
 function parseRegions(value: string): string[] {
@@ -209,6 +230,9 @@ function parseRegions(value: string): string[] {
 }
 
 const existingMode = args.has("existing");
+const importMode = args.has("import");
+const importImdbIds = listArg("imdb-id");
+const importTmdbIds = listArg("tmdb-id");
 const region = args.get("region") ?? process.env.REGION ?? "SE";
 const language = args.get("language") ?? "en-US";
 const pages = numberArg("pages", 10);
@@ -224,7 +248,11 @@ const chunkBytes = numberArg(
 );
 const out =
   args.get("out") ??
-  (existingMode ? "db/generated/refresh" : "db/generated/ingest");
+  (existingMode
+    ? "db/generated/refresh"
+    : importMode
+      ? "db/generated/import"
+      : "db/generated/ingest");
 const dryRun = args.get("dry-run") === "true";
 const useImdb = args.get("no-imdb") !== "true";
 const useJustWatch = args.get("no-justwatch") !== "true";
@@ -875,7 +903,7 @@ interface ExistingTitleRow {
   has_rt: number;
 }
 
-interface RefreshOffers {
+interface RegionalOffers {
   region: string;
   offers: Offer[];
 }
@@ -883,7 +911,7 @@ interface RefreshOffers {
 interface RefreshResult {
   row: ExistingTitleRow;
   title: Title;
-  offers: RefreshOffers[];
+  offers: RegionalOffers[];
 }
 
 interface RefreshState {
@@ -1251,7 +1279,406 @@ async function runExisting() {
   if (refreshed === 0 && failures > 0) process.exit(1);
 }
 
+interface ImportState {
+  titles?: string[];
+  regions?: string[];
+}
+
+interface ImportRequest {
+  kind: Kind | null;
+  id: number;
+  source: string;
+}
+
+interface ImportResult {
+  title: Title;
+  offers: RegionalOffers[];
+}
+
+function readImportState(path: string): ImportState | null {
+  if (!existsSync(path)) return null;
+  try {
+    return JSON.parse(readFileSync(path, "utf8")) as ImportState;
+  } catch {
+    return null;
+  }
+}
+
+// /find maps an IMDb id to one TMDB movie or TV title. Movies win when TMDB
+// returns both, which keeps a duplicate external id deterministic.
+async function findImdbTarget(imdbId: string): Promise<{
+  kind: Kind;
+  id: number;
+} | null> {
+  const found = await tmdb<TmdbFindResponse>(
+    "/find/" + encodeURIComponent(imdbId),
+    { external_source: "imdb_id", language },
+  );
+  const movie = found.movie_results?.[0];
+  if (movie && Number.isInteger(movie.id)) {
+    return { kind: "movie", id: movie.id };
+  }
+  const tv = found.tv_results?.[0];
+  if (tv && Number.isInteger(tv.id)) {
+    return { kind: "series", id: tv.id };
+  }
+  return null;
+}
+
+// A bare TMDB id has no kind. Movie is the common case, so try it first and
+// fall back to TV only on a 404.
+async function detailForTmdbId(id: number) {
+  try {
+    return { kind: "movie" as const, detail: await titleDetail("movie", id) };
+  } catch (error) {
+    if (!(error as Error).message.startsWith("TMDB 404")) throw error;
+  }
+
+  try {
+    return { kind: "series" as const, detail: await titleDetail("series", id) };
+  } catch (error) {
+    if (!(error as Error).message.startsWith("TMDB 404")) throw error;
+    throw new Error("TMDB id " + id + " is neither a movie nor a series");
+  }
+}
+
+// Targeted import for titles that discovery cannot reach. Resolves explicit
+// IMDb or TMDB ids, fetches one detail per title, writes every requested
+// region through the same toTitle/writeTitle pipeline as ingest, and applies
+// idempotent chunks. It never discovers or deletes anything.
+async function runImport() {
+  if (!dryRun && !local && process.env.CONFIRM !== "1") {
+    console.error("Refusing to write to the remote D1 database.");
+    console.error(
+      "Set CONFIRM=1 to apply, or add --dry-run to generate SQL only.",
+    );
+    process.exit(1);
+  }
+
+  if (refreshRegions.length === 0) {
+    throw new Error("No regions configured for the import.");
+  }
+  const invalidRegions = refreshRegions.filter(
+    (code) => !/^[A-Z]{2}$/.test(code),
+  );
+  if (invalidRegions.length > 0) {
+    throw new Error("Invalid region codes: " + invalidRegions.join(", "));
+  }
+
+  const requests: ImportRequest[] = [];
+  const resolveErrors: string[] = [];
+
+  for (const raw of importImdbIds) {
+    const imdbId = raw.toLowerCase();
+    if (!/^tt\d+$/.test(imdbId)) {
+      resolveErrors.push("Invalid IMDb id: " + raw);
+      continue;
+    }
+    try {
+      const found = await findImdbTarget(imdbId);
+      if (!found) {
+        resolveErrors.push("No TMDB movie or TV match for IMDb id " + imdbId);
+        continue;
+      }
+      log("resolved " + imdbId + " to " + found.kind + ":" + found.id);
+      requests.push({ kind: found.kind, id: found.id, source: imdbId });
+    } catch (error) {
+      resolveErrors.push(imdbId + ": " + (error as Error).message);
+    }
+    await sleep(40);
+  }
+
+  for (const raw of importTmdbIds) {
+    const id = Number(raw);
+    if (!Number.isInteger(id) || id <= 0) {
+      resolveErrors.push("Invalid TMDB id: " + raw);
+      continue;
+    }
+    requests.push({ kind: null, id, source: "tmdb:" + id });
+  }
+
+  if (resolveErrors.length > 0) {
+    throw new Error(
+      "Import failed before writing:\n" + resolveErrors.join("\n"),
+    );
+  }
+
+  const fetched: {
+    kind: Kind;
+    detail: TmdbDetail;
+    source: string;
+  }[] = [];
+  const fetchErrors: string[] = [];
+
+  for (const request of requests) {
+    try {
+      const found = request.kind
+        ? {
+            kind: request.kind,
+            detail: await titleDetail(request.kind, request.id),
+          }
+        : await detailForTmdbId(request.id);
+      fetched.push({ ...found, source: request.source });
+    } catch (error) {
+      fetchErrors.push(request.source + ": " + (error as Error).message);
+    }
+    await sleep(40);
+  }
+
+  if (fetchErrors.length > 0) {
+    throw new Error("Import failed before writing:\n" + fetchErrors.join("\n"));
+  }
+
+  const imdb = useImdb
+    ? await loadImdbRatings()
+    : new Map<string, ImdbRating>();
+  if (useImdb) log("IMDb ratings loaded: " + imdb.size);
+
+  const results: ImportResult[] = [];
+  const seenTitles = new Set<string>();
+
+  for (const item of fetched) {
+    const titleKey = item.kind + ":" + item.detail.id;
+    if (seenTitles.has(titleKey)) {
+      log("skipping duplicate title " + titleKey);
+      continue;
+    }
+    seenTitles.add(titleKey);
+
+    // A 200 without the appended blocks would delete every offer or credit.
+    if (!item.detail["watch/providers"]?.results) {
+      throw new Error(titleKey + ": TMDB detail is missing watch/providers");
+    }
+    if (!item.detail.credits) {
+      throw new Error(titleKey + ": TMDB detail is missing credits");
+    }
+
+    const extra = buildTitleExtra(item.kind, item.detail);
+    const regional = refreshRegions.map((titleRegion) =>
+      toTitle(
+        item.kind,
+        item.detail,
+        item.detail.popularity ?? 0,
+        titleRegion,
+        extra,
+      ),
+    );
+    const title = regional[0];
+    addBaseRatings(title, imdb);
+
+    results.push({
+      title,
+      offers: refreshRegions.map((titleRegion, index) => ({
+        region: titleRegion,
+        offers: regional[index].offers,
+      })),
+    });
+  }
+
+  if (results.length === 0) {
+    throw new Error("No titles resolved for the import.");
+  }
+
+  let omdbCalls = 0;
+  let omdbDisabled = noOmdb || !omdbToken;
+  const omdbCap =
+    noOmdb || !omdbToken
+      ? 0
+      : dryRun && !args.has("omdb-limit")
+        ? 0
+        : omdbLimit;
+
+  if (!noOmdb && !omdbToken) {
+    log("OMDb key missing; Rotten Tomatoes and Metacritic are skipped");
+  }
+  if (dryRun && omdbCap === 0 && omdbToken && !noOmdb && omdbLimit > 0) {
+    log("OMDb disabled in dry-run; pass --omdb-limit=N to preview ratings");
+  }
+
+  for (const result of results) {
+    if (!result.title.imdbId) continue;
+    if (omdbDisabled || omdbCalls >= omdbCap) break;
+    omdbCalls += 1;
+    try {
+      addOmdbRatings(result.title, await omdb(result.title.imdbId));
+    } catch (error) {
+      log("OMDb failed " + result.title.id + ": " + (error as Error).message);
+      const message = (error as Error).message.toLowerCase();
+      if (
+        message.includes("invalid api key") ||
+        message.includes("request limit")
+      ) {
+        omdbDisabled = true;
+        log(
+          message.includes("request limit")
+            ? "OMDb daily limit reached; remaining titles skipped"
+            : "OMDb disabled after an invalid API key",
+        );
+      }
+    }
+    await sleep(50);
+  }
+
+  const importOut = resolve(root, out);
+  const dir = dirname(importOut);
+  const prefix = basename(importOut);
+  mkdirSync(dir, { recursive: true });
+
+  for (const file of readdirSync(dir)) {
+    if (
+      file.startsWith(prefix + ".") &&
+      file.includes(".part-") &&
+      file.endsWith(".sql")
+    ) {
+      rmSync(join(dir, file));
+    }
+  }
+
+  const statePath = join(dir, prefix + ".state.json");
+  const state = resume ? readImportState(statePath) : null;
+  if (!resume) rmSync(statePath, { force: true });
+
+  const completed = new Set<string>();
+  if (resume) {
+    if (!state) {
+      log("no import state to resume; starting fresh");
+    } else if (
+      Array.isArray(state.regions) &&
+      state.regions.join(",") !== refreshRegions.join(",")
+    ) {
+      log(
+        "resume state regions " +
+          state.regions.join(",") +
+          " differ from " +
+          refreshRegions.join(",") +
+          "; starting fresh",
+      );
+    } else if (Array.isArray(state.titles)) {
+      for (const id of state.titles) completed.add(id);
+    }
+  }
+
+  const writeState = () => {
+    if (dryRun) return;
+    try {
+      writeFileSync(
+        statePath,
+        JSON.stringify(
+          {
+            titles: [...completed],
+            regions: refreshRegions,
+            updatedAt: Math.floor(Date.now() / 1000),
+          },
+          null,
+          2,
+        ) + "\n",
+      );
+    } catch (error) {
+      log("could not write import state: " + (error as Error).message);
+    }
+  };
+
+  const d1Options = { local, persistTo };
+  const target = local ? "local" : "remote";
+  const startedAt = Math.floor(Date.now() / 1000);
+  let imported = 0;
+  let offers = 0;
+  let statements = 0;
+  let chunks = 0;
+
+  for (const [index, result] of results.entries()) {
+    if (completed.has(result.title.id)) {
+      log("skipping " + result.title.id + " (already applied)");
+      continue;
+    }
+
+    const slug = result.title.id.replace(/^tmdb:/, "").replaceAll(":", "-");
+    const writer = new SqlWriter(
+      join(dir, prefix + "." + slug),
+      chunkBytes,
+      false,
+    );
+    writeTitle(writer, result.title, startedAt, {
+      offersByRegion: result.offers,
+    });
+    const titleOffers = result.offers.reduce(
+      (count, entry) => count + entry.offers.length,
+      0,
+    );
+    const files = writer.finish();
+
+    statements += writer.statements;
+    offers += titleOffers;
+    chunks += files.length;
+    imported += 1;
+
+    for (const file of files) {
+      if (dryRun) {
+        log("wrote " + file);
+        continue;
+      }
+      await d1Apply(root, file, d1Options);
+      log("applied " + basename(file));
+    }
+
+    if (!dryRun) {
+      completed.add(result.title.id);
+      writeState();
+    }
+    log(
+      "title " +
+        (index + 1) +
+        "/" +
+        results.length +
+        " " +
+        result.title.id +
+        " offers=" +
+        titleOffers,
+    );
+  }
+
+  const seconds = (Date.now() / 1000 - startedAt).toFixed(1);
+  log(
+    "done: " +
+      imported +
+      " titles, " +
+      offers +
+      " offers, " +
+      statements +
+      " statements, " +
+      chunks +
+      " chunks, " +
+      omdbCalls +
+      " OMDb calls, " +
+      seconds +
+      "s",
+  );
+  if (dryRun) {
+    log("dry run: nothing applied; files in " + dir);
+  } else {
+    log("applied to " + target + " D1");
+  }
+}
+
 async function main() {
+  if (importMode) {
+    if (existingMode) {
+      console.error("--import cannot be combined with --existing.");
+      process.exit(1);
+    }
+    if (importImdbIds.length === 0 && importTmdbIds.length === 0) {
+      console.error("--import needs at least one --imdb-id or --tmdb-id.");
+      process.exit(1);
+    }
+    await runImport();
+    return;
+  }
+
+  if (importImdbIds.length > 0 || importTmdbIds.length > 0) {
+    console.error("--imdb-id and --tmdb-id require --import.");
+    process.exit(1);
+  }
+
   if (existingMode) {
     await runExisting();
     return;

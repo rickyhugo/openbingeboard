@@ -98,6 +98,8 @@ wrangler secret put BETTER_AUTH_SECRET
 | `pnpm ingest:apply:prd`  | Generate and apply the SQL to remote D1                    |
 | `pnpm refresh:titles`    | Refresh local titles from TMDB and apply local chunks      |
 | `pnpm refresh:apply:prd` | Refresh remote titles and apply chunks (needs `CONFIRM=1`) |
+| `pnpm import:title`      | Import explicit IMDb or TMDB ids into local D1             |
+| `pnpm import:apply:prd`  | Import explicit ids into remote D1 (needs `CONFIRM=1`)     |
 | `pnpm db:migrate:remote` | Apply migrations to remote D1                              |
 | `hk check --all`         | Run the same checks as the pre-commit hook                 |
 
@@ -171,6 +173,24 @@ CONFIRM=1 pnpm refresh:apply:prd
 ```
 
 Pass `--limit=200` for the first batches and `--resume` for the rest. The OMDb cap is per run, so a second run fills the Rotten Tomatoes rows the first run deferred.
+
+### Import missing titles
+
+Discovery only scans the first `--pages` pages per provider, so a title that sits in the long tail of a provider's catalogue never enters the popularity window. `--import` fetches explicit titles by IMDb or TMDB id and writes them through the same title, offer, credit, rating, and search pipeline as ingest.
+
+```sh
+pnpm import:title -- --imdb-id=tt1255953,tt2582782
+pnpm import:title -- --tmdb-id=46738 --tmdb-id=338766
+pnpm import:title -- --imdb-id=tt1255953 --dry-run --no-omdb --no-imdb
+CONFIRM=1 pnpm import:apply:prd -- --imdb-id=tt1255953,tt2582782
+```
+
+- `--import` needs at least one `--imdb-id` or `--tmdb-id`. Each option accepts repeated values or a comma-separated list. Ids without `--import` are rejected, and `--import` cannot be combined with `--existing`.
+- IMDb ids resolve through TMDB `/find`. TMDB ids try a movie first and fall back to a series. A missing id stops the run before any SQL is written.
+- Each title fetches one TMDB detail with the same appended blocks as ingest. Offers are written for every region in `--regions` (default `SE,DK,FI,NO,IS`); the first region supplies the title row and digital release date. A region without offers ends with zero rows.
+- `--dry-run` writes `db/generated/import.*.part-*.sql` without applying. Without it, `pnpm import:title` applies to local D1. Use `--persist-to=DIR` for a copied local state.
+- Re-running the same ids is idempotent. `--resume` skips titles recorded in `db/generated/import.state.json`.
+- OMDb fills Rotten Tomatoes and Metacritic when a key is present. Quota or invalid-key errors are logged and skipped, so the import still completes. Pass `--no-omdb` to skip it and `--no-imdb` to skip the bulk IMDb ratings file.
 
 ```sh
 pnpm ingest:dry -- --region=DK --pages=1 --limit=20
