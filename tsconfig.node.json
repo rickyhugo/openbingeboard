@@ -6,7 +6,8 @@
     "drizzle.config.ts",
     "scripts/**/*.ts",
     "app/lib/ai/embedding.ts",
-    "app/lib/ai/query.ts"
+    "app/lib/ai/query.ts",
+    "app/lib/title-request.ts"
   ],
   "compilerOptions": {
     "composite": true,

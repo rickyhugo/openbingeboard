@@ -14,6 +14,7 @@ export default [
   route("reset-password", "routes/reset-password.tsx"),
   route("about", "routes/about.tsx"),
   route("title/:id", "routes/title.tsx"),
+  route("request", "routes/request.tsx"),
   route("api/titles", "routes/api.titles.ts"),
   route("api/search/semantic", "routes/api.search.semantic.ts"),
   route("api/auth/*", "routes/api.auth.ts"),

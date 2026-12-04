@@ -1389,12 +1389,24 @@ async function runImport() {
   }
 
   for (const raw of importTmdbIds) {
-    const id = Number(raw);
+    // A bare id probes movie first, then series. The prefixed form keeps an
+    // explicit series from colliding with a movie that shares the number.
+    const prefixed = /^(movie|series|tv):(\d+)$/i.exec(raw);
+    const id = Number(prefixed ? prefixed[2] : raw);
     if (!Number.isInteger(id) || id <= 0) {
       resolveErrors.push("Invalid TMDB id: " + raw);
       continue;
     }
-    requests.push({ kind: null, id, source: "tmdb:" + id });
+    const kind: Kind | null = prefixed
+      ? prefixed[1].toLowerCase() === "movie"
+        ? "movie"
+        : "series"
+      : null;
+    requests.push({
+      kind,
+      id,
+      source: "tmdb:" + (kind ? kind + ":" : "") + id,
+    });
   }
 
   if (resolveErrors.length > 0) {

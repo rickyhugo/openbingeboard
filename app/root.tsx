@@ -76,7 +76,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
     pathname.startsWith("/library") ||
     pathname.startsWith("/services") ||
     pathname.startsWith("/profile") ||
-    pathname.startsWith("/title");
+    pathname.startsWith("/title") ||
+    pathname.startsWith("/request");
 
   // Applied before first paint. "system" follows the OS preference; the
   // class is re-applied live by the theme toggle.

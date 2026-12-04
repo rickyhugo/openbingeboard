@@ -57,7 +57,7 @@ doppler secrets set TMDB_API_KEY=... OMDB_API_KEY=... --config prd
 
 This repo uses a repo-scoped Doppler CLI token for the `hugoplanet` workplace. The global CLI token stays on `vvh`, so other projects keep working. The project is `openbingeboard` in `hugoplanet`.
 
-GitHub Actions uses one read-only Doppler service token scoped to the `prd` config, stored as the repository secret `DOPPLER_TOKEN`. No other secrets live in GitHub. The ingest workflow fails fast if the key is missing.
+GitHub Actions reads repository secrets directly. The scheduled workflows need `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, and `TMDB_API_KEY`, plus `OMDB_API_KEY` for ingest. They fail fast when a required key is missing.
 
 The Worker needs `BETTER_AUTH_SECRET` at runtime. Keep it in Doppler and push it with `wrangler secret put BETTER_AUTH_SECRET`. Local development reads it from `.dev.vars`. `BETTER_AUTH_URL` is a public var in `wrangler.jsonc`.
 
@@ -81,27 +81,29 @@ wrangler secret put BETTER_AUTH_SECRET
 
 ## Commands
 
-| Command                  | What it does                                               |
-| ------------------------ | ---------------------------------------------------------- |
-| `pnpm dev`               | Vite dev server with the Worker runtime                    |
-| `pnpm build`             | Production build                                           |
-| `pnpm typecheck`         | Regenerate Worker types and route types, then type-check   |
-| `pnpm db:migrate:local`  | Apply D1 migrations locally                                |
-| `pnpm db:seed`           | Load the demo catalog into the local database              |
-| `pnpm embed:apply:prd`   | Embed changed titles and apply vectors to remote D1        |
-| `pnpm models:sync`       | Upload the pinned model and ONNX runtime to R2             |
-| `pnpm models:check`      | Verify the R2 copies match the local files                 |
-| `pnpm eval:semantic`     | Run the semantic ranking spot checks                       |
-| `pnpm db:reset`          | Rebuild the local database from scratch                    |
-| `pnpm ingest`            | Generate `db/generated/ingest.sql` through Doppler         |
-| `pnpm ingest:dry`        | Fetch from TMDB and OMDb but write nothing                 |
-| `pnpm ingest:apply:prd`  | Generate and apply the SQL to remote D1                    |
-| `pnpm refresh:titles`    | Refresh local titles from TMDB and apply local chunks      |
-| `pnpm refresh:apply:prd` | Refresh remote titles and apply chunks (needs `CONFIRM=1`) |
-| `pnpm import:title`      | Import explicit IMDb or TMDB ids into local D1             |
-| `pnpm import:apply:prd`  | Import explicit ids into remote D1 (needs `CONFIRM=1`)     |
-| `pnpm db:migrate:remote` | Apply migrations to remote D1                              |
-| `hk check --all`         | Run the same checks as the pre-commit hook                 |
+| Command                       | What it does                                               |
+| ----------------------------- | ---------------------------------------------------------- |
+| `pnpm dev`                    | Vite dev server with the Worker runtime                    |
+| `pnpm build`                  | Production build                                           |
+| `pnpm typecheck`              | Regenerate Worker types and route types, then type-check   |
+| `pnpm db:migrate:local`       | Apply D1 migrations locally                                |
+| `pnpm db:seed`                | Load the demo catalog into the local database              |
+| `pnpm embed:apply:prd`        | Embed changed titles and apply vectors to remote D1        |
+| `pnpm models:sync`            | Upload the pinned model and ONNX runtime to R2             |
+| `pnpm models:check`           | Verify the R2 copies match the local files                 |
+| `pnpm eval:semantic`          | Run the semantic ranking spot checks                       |
+| `pnpm db:reset`               | Rebuild the local database from scratch                    |
+| `pnpm ingest`                 | Generate `db/generated/ingest.sql` through Doppler         |
+| `pnpm ingest:dry`             | Fetch from TMDB and OMDb but write nothing                 |
+| `pnpm ingest:apply:prd`       | Generate and apply the SQL to remote D1                    |
+| `pnpm refresh:titles`         | Refresh local titles from TMDB and apply local chunks      |
+| `pnpm refresh:apply:prd`      | Refresh remote titles and apply chunks (needs `CONFIRM=1`) |
+| `pnpm import:title`           | Import explicit IMDb or TMDB ids into local D1             |
+| `pnpm import:apply:prd`       | Import explicit ids into remote D1 (needs `CONFIRM=1`)     |
+| `pnpm process:requests`       | Resolve and import requested titles (CI)                   |
+| `pnpm process:requests:local` | Resolve requests against local D1                          |
+| `pnpm db:migrate:remote`      | Apply migrations to remote D1                              |
+| `hk check --all`              | Run the same checks as the pre-commit hook                 |
 
 `pnpm ingest:apply` and `pnpm ingest:apply:prd` refuse to write to the remote database unless `CI=true` or `CONFIRM=1` is set.
 
@@ -186,7 +188,7 @@ CONFIRM=1 pnpm import:apply:prd -- --imdb-id=tt1255953,tt2582782
 ```
 
 - `--import` needs at least one `--imdb-id` or `--tmdb-id`. Each option accepts repeated values or a comma-separated list. Ids without `--import` are rejected, and `--import` cannot be combined with `--existing`.
-- IMDb ids resolve through TMDB `/find`. TMDB ids try a movie first and fall back to a series. A missing id stops the run before any SQL is written.
+- IMDb ids resolve through TMDB `/find`. TMDB ids try a movie first and fall back to a series; `--tmdb-id=series:1396` pins the kind. A missing id stops the run before any SQL is written.
 - Each title fetches one TMDB detail with the same appended blocks as ingest. Offers are written for every region in `--regions` (default `SE,DK,FI,NO,IS`); the first region supplies the title row and digital release date. A region without offers ends with zero rows.
 - `--dry-run` writes `db/generated/import.*.part-*.sql` without applying. Without it, `pnpm import:title` applies to local D1. Use `--persist-to=DIR` for a copied local state.
 - Re-running the same ids is idempotent. `--resume` skips titles recorded in `db/generated/import.state.json`.
@@ -202,7 +204,21 @@ REGIONS=SE,DK,FI,NO,IS pnpm ingest:apply:prd -- --pages=2 --limit=60
 
 The default list covers Netflix, Prime Video, Disney+, Viaplay, SkyShowtime, HBO Max, TV4 Play, SVT Play, SF Anytime, Rakuten TV, Apple TV, Blockbuster, Pluto TV, MUBI, Crunchyroll, and Tele2 Play. Use `--providers=auto` to select by TMDB display priority, or pass explicit ids.
 
-`.github/workflows/ingest.yml` runs daily at 04:00 UTC and applies the result for every region in `REGIONS` (default `SE,DK,FI,NO,IS`). Both the availability and coming-soon passes run in the same job. It authenticates with `DOPPLER_TOKEN` and reads the Cloudflare credentials from the `prd` config.
+`.github/workflows/ingest.yml` runs daily at 04:00 UTC and applies the result for every region in `REGIONS` (default `SE,DK,FI,NO,IS`). Both the availability and coming-soon passes run in the same job.
+
+## Title requests
+
+A search that misses now has a next step. The empty catalog state links to `/request` with `q` filled in, and that page accepts a title, an IMDb link or `tt` id, or a TMDB movie or TV link. The action stores one row per normalized key (`imdb:`, `tmdb:movie:`, `tmdb:series:`, or `q:`), so repeat submissions share a row. It checks the catalog first and the queue cap before inserting. The table is `title_request`; `status` is `pending`, `imported`, `needs_review`, `skipped`, or `failed`.
+
+`scripts/process-title-requests.ts` reads pending rows and failed rows under three attempts. It resolves through TMDB, skips anything with no offer in SE, DK, FI, NO, or IS, and sends the rest through `scripts/ingest.ts --import` in one batch. It writes the row outcomes back to D1 in one idempotent file.
+
+```sh
+pnpm db:migrate:local
+pnpm process:requests:local -- --dry-run --limit=20
+pnpm process:requests:local
+```
+
+`.github/workflows/title-requests.yml` runs at 05:00 UTC, after the 04:00 ingest. It requires migration `0011_title_request.sql`, processes up to 20 requests, then embeds any new titles and applies the vectors to remote D1.
 
 ## Deploy
 

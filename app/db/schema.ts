@@ -11,7 +11,7 @@ import {
 } from "drizzle-orm/sqlite-core";
 
 /**
- * Mirrors db/migrations/0001-0010 and the local D1 schema. D1 migrations stay
+ * Mirrors db/migrations/0001-0011 and the local D1 schema. D1 migrations stay
  * the DDL source of truth; drizzle-kit generate is only a drift check.
  *
  * title_fts and person_fts (FTS5) are not here: Drizzle cannot model virtual
@@ -280,4 +280,36 @@ export const titleEmbedding = sqliteTable(
     contentHash: text("content_hash"),
   },
   (table) => [index("title_embedding_model_idx").on(table.model)],
+);
+
+// Missing-title requests (db/migrations/0011). request_key collapses IMDb ids,
+// TMDB ids, and plain names to one row. The daily consumer resolves pending and
+// retryable failed rows through the targeted import path.
+export const titleRequest = sqliteTable(
+  "title_request",
+  {
+    id: text("id").primaryKey(),
+    requestKey: text("request_key").notNull().unique(),
+    query: text("query").notNull(),
+    imdbId: text("imdb_id"),
+    tmdbId: integer("tmdb_id"),
+    kind: text("kind", { enum: ["movie", "series"] }),
+    status: text("status", {
+      enum: ["pending", "imported", "needs_review", "failed", "skipped"],
+    })
+      .notNull()
+      .default("pending"),
+    titleId: text("title_id"),
+    error: text("error"),
+    attempts: integer("attempts").notNull().default(0),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    index("idx_title_request_status").on(table.status, table.createdAt),
+    check(
+      "title_request_status_check",
+      sql`${table.status} in ('pending', 'imported', 'needs_review', 'failed', 'skipped')`,
+    ),
+  ],
 );

@@ -6,6 +6,7 @@ import {
   Gear,
   GithubLogo,
   Info,
+  PlusCircle,
   SignOut,
   SquaresFour,
 } from "@phosphor-icons/react/dist/ssr";
@@ -74,6 +75,7 @@ export function AppSidebar({
     : "";
 
   const isCatalogActive = pathname === "/" || pathname.startsWith("/title");
+  const isRequestActive = pathname === "/request";
   const isWatchedActive = pathname === "/library/watched";
   const isWantActive = pathname === "/library/want";
   const isServicesActive = pathname === "/services";
@@ -101,6 +103,12 @@ export function AppSidebar({
                 active={isCatalogActive}
                 icon={<SquaresFour weight="bold" />}
                 label="Catalog"
+              />
+              <NavItem
+                to="/request"
+                active={isRequestActive}
+                icon={<PlusCircle weight="bold" />}
+                label="Request a title"
               />
             </SidebarMenu>
           </SidebarGroupContent>

@@ -1,0 +1,66 @@
+name: Process title requests
+
+# Requires db/migrations/0011_title_request.sql. Apply it before enabling this
+# workflow; the consumer fails with a clear message when the table is missing.
+# Secrets live in repository Actions secrets, like the ingest workflow.
+
+on:
+  schedule:
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: title-requests
+  cancel-in-progress: false
+
+jobs:
+  process:
+    # Never run from a branch ref: a dispatch on an unreviewed branch would
+    # hand it production credentials.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+      OMDB_API_KEY: ${{ secrets.OMDB_API_KEY }}
+      CONFIRM: "1"
+      CI: "true"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5
+        with:
+          install: true
+
+      - name: Install dependencies
+        run: |
+          for attempt in 1 2 3; do
+            pnpm install --frozen-lockfile && exit 0
+            echo "install attempt $attempt failed, retrying in 15s"
+            sleep 15
+          done
+          exit 1
+
+      - name: Require secrets
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          test -n "$TMDB_API_KEY"
+
+      - run: pnpm process:requests
+
+      - name: Embed new titles
+        run: |
+          pnpm exec tsx scripts/embed-titles.ts
+          if [ -s db/generated/title-embeddings.sql ]; then
+            pnpm exec wrangler d1 execute openbingeboard --remote --file=db/generated/title-embeddings.sql
+          else
+            echo "No new titles to embed."
+          fi

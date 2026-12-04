@@ -215,6 +215,9 @@ export default function Home({ loaderData }: Route.ComponentProps) {
   const active = hasFilters || filters.q !== "" || filters.kind !== "all";
   const cleared = toSearchParams(clearFilters(filters)).toString();
   const clearFiltersHref = cleared ? "/?" + cleared : "/";
+  const requestHref = filters.q
+    ? "/request?q=" + encodeURIComponent(filters.q)
+    : "/request";
   const location = useLocation();
   const navigate = useNavigate();
   const navigation = useNavigation();
@@ -510,12 +513,23 @@ export default function Home({ loaderData }: Route.ComponentProps) {
                     another country in the sidebar.
                   </p>
                 </div>
-                <Link
-                  to={hasFilters ? clearFiltersHref : "/"}
-                  className={buttonVariants({ variant: "outline", size: "sm" })}
-                >
-                  {hasFilters ? "Clear filters" : "Start over"}
-                </Link>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    to={hasFilters ? clearFiltersHref : "/"}
+                    className={buttonVariants({
+                      variant: "outline",
+                      size: "sm",
+                    })}
+                  >
+                    {hasFilters ? "Clear filters" : "Start over"}
+                  </Link>
+                  <Link
+                    to={requestHref}
+                    className={buttonVariants({ variant: "ghost", size: "sm" })}
+                  >
+                    Request this title
+                  </Link>
+                </div>
               </div>
             )
           ) : (
