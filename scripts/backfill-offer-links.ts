@@ -9,6 +9,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { d1Apply, d1Query } from "./lib/d1";
 import { justwatchLinks } from "./lib/justwatch";
+import { providerFallbackLink } from "./lib/provider-fallback";
 
 type Kind = "movie" | "series";
 
@@ -16,6 +17,7 @@ interface FallbackRow {
   title_id: string;
   region: string;
   provider_id: number;
+  provider_name: string;
   monetization: string;
   name: string;
   original_name: string | null;
@@ -26,6 +28,7 @@ interface FallbackRow {
 
 interface OfferKey {
   providerId: number;
+  providerName: string;
   monetization: string;
 }
 
@@ -96,10 +99,11 @@ async function main() {
 
   const rows = await d1Query<FallbackRow>(
     root,
-    `SELECT o.title_id, o.region, o.provider_id, o.monetization,
-        t.name, t.original_name, t.year, t.kind, t.popularity
+    `SELECT o.title_id, o.region, o.provider_id, p.name AS provider_name,
+        o.monetization, t.name, t.original_name, t.year, t.kind, t.popularity
       FROM offer o
       JOIN title t ON t.id = o.title_id
+      JOIN provider p ON p.id = o.provider_id
       WHERE ${fallbackFilter}${regionFilter}
       ORDER BY t.popularity DESC, t.id, o.region`,
     d1Options,
@@ -123,6 +127,7 @@ async function main() {
     }
     group.offers.push({
       providerId: row.provider_id,
+      providerName: row.provider_name,
       monetization: row.monetization,
     });
   }
@@ -162,7 +167,6 @@ async function main() {
   let unmatchedGroups = 0;
   let failedGroups = 0;
   let consecutiveFailures = 0;
-  let stopped = false;
 
   const flush = async () => {
     if (buffer.length === 0) return;
@@ -189,38 +193,46 @@ async function main() {
     bufferGroups = 0;
   };
 
+  let justwatchUnavailable = false;
+  let exactLinks = 0;
+  let fallbackLinks = 0;
+
   for (const group of window) {
     processed += 1;
-    const deepLinks = await justwatchLinks(
-      {
-        kind: group.kind,
-        name: group.name,
-        searchTitle: group.name.trim() || group.originalName,
-        year: group.year,
-      },
-      group.region,
-      { delayMs: delay },
-    );
+    let deepLinks: Map<string, string> | null = null;
+    if (!justwatchUnavailable) {
+      deepLinks = await justwatchLinks(
+        {
+          kind: group.kind,
+          name: group.name,
+          searchTitle: group.name.trim() || group.originalName,
+          year: group.year,
+        },
+        group.region,
+        { delayMs: delay },
+      );
 
-    if (deepLinks === null) {
-      failedGroups += 1;
-      consecutiveFailures += 1;
-      if (consecutiveFailures >= 5) {
-        stopped = true;
-        log(
-          "JustWatch returned null 5 times in a row; stopping after " +
-            processed +
-            " groups",
-        );
-        break;
+      if (deepLinks === null) {
+        failedGroups += 1;
+        consecutiveFailures += 1;
+        if (consecutiveFailures >= 5) {
+          justwatchUnavailable = true;
+          log(
+            "JustWatch unavailable after 5 failures; using provider fallback links for the remaining groups",
+          );
+        }
+      } else {
+        consecutiveFailures = 0;
       }
-      continue;
     }
-    consecutiveFailures = 0;
 
     let groupUpdates = 0;
     for (const offer of group.offers) {
-      const url = deepLinks.get(offer.providerId + ":" + offer.monetization);
+      const exact =
+        deepLinks?.get(offer.providerId + ":" + offer.monetization) ?? null;
+      const url =
+        exact ??
+        providerFallbackLink(offer.providerName, group.region, group.name);
       if (!url) continue;
       const statement =
         "UPDATE offer SET link = " +
@@ -239,6 +251,8 @@ async function main() {
       buffer.push(statement);
       bufferBytes += statement.length + 1;
       groupUpdates += 1;
+      if (exact) exactLinks += 1;
+      else fallbackLinks += 1;
     }
 
     if (groupUpdates === 0) {
@@ -303,7 +317,11 @@ async function main() {
       processed +
       " processed), " +
       updated +
-      " links updated, " +
+      " links updated (" +
+      exactLinks +
+      " exact, " +
+      fallbackLinks +
+      " provider fallback), " +
       (unmatchedGroups + failedGroups) +
       " groups with no JustWatch match (" +
       failedGroups +
@@ -319,10 +337,6 @@ async function main() {
     log("dry run: nothing applied; SQL in " + dir);
   } else {
     log("applied to " + target + " D1");
-  }
-  if (stopped) {
-    log("stopped early; rerun to continue with the remaining fallback links");
-    process.exitCode = 1;
   }
 }
 
