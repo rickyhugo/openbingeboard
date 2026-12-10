@@ -27,10 +27,12 @@ export function TitleOffers({
   const selected = new Set(state.services);
   const hasSelected = hydrated && selected.size > 0;
 
-  const ordered = [...offers].sort(
-    (a, b) =>
-      Number(selected.has(b.providerId)) - Number(selected.has(a.providerId)),
-  );
+  const ordered = offers
+    .filter((offer) => !offer.providerName.toLowerCase().includes("justwatch"))
+    .sort(
+      (a, b) =>
+        Number(selected.has(b.providerId)) - Number(selected.has(a.providerId)),
+    );
 
   return (
     <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

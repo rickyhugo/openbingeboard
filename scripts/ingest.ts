@@ -490,6 +490,9 @@ function toTitle(
 
   for (const monetization of MONETIZATIONS) {
     for (const provider of watch?.[monetization] ?? []) {
+      // JustWatch TV Beta is a directory, not a service. It is excluded from
+      // discovery and must not leak into offers.
+      if (provider.provider_id === 2791) continue;
       offers.push({
         provider: {
           id: provider.provider_id,
