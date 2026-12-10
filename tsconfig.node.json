@@ -8,6 +8,7 @@
     "app/lib/ai/embedding.ts",
     "app/lib/ai/query.ts",
     "app/lib/offer-link.ts",
+    "app/lib/provider-fallback.ts",
     "app/lib/title-request.ts"
   ],
   "compilerOptions": {

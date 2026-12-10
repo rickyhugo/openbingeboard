@@ -335,7 +335,11 @@ export default function Title({ loaderData }: Route.ComponentProps) {
               may have left a service since the last refresh.
             </div>
           ) : (
-            <TitleOffers offers={title.offers} />
+            <TitleOffers
+              offers={title.offers}
+              titleName={title.name}
+              region={country}
+            />
           )}
         </section>
 

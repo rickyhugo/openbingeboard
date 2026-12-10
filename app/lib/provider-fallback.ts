@@ -1,7 +1,7 @@
-// Provider-owned destinations for the repair path when JustWatch is blocked.
-// Exact JustWatch URLs are always preferred. These keep "Open" on the actual
-// service instead of the TMDB directory page, so a repair run can finish
-// instead of failing on an external rate limit.
+// Provider-owned destinations shared by the title page and the link repair.
+// Exact JustWatch URLs are always preferred. When a stored offer link is still
+// TMDB's regional watch page, the title page derives the provider's own search
+// or home page here instead of hiding the service.
 const REGION_TLD: Record<string, string> = {
   SE: "se",
   DK: "dk",
@@ -28,6 +28,7 @@ export function providerFallbackLink(
   const tld = REGION_TLD[region];
   const lang = REGION_LANG[region];
 
+  if (name.includes("justwatch")) return null;
   if (name.includes("netflix")) {
     return search("https://www.netflix.com/search?q=", title);
   }
@@ -55,7 +56,7 @@ export function providerFallbackLink(
       : null;
   }
   if (name.includes("blockbuster")) {
-    return tld && region !== "FI" ? `https://blockbuster.${tld}/` : null;
+    return tld ? `https://blockbuster.${tld}/` : null;
   }
   if (name.includes("rakuten")) {
     return "https://www.rakuten.tv/";
@@ -72,11 +73,22 @@ export function providerFallbackLink(
   if (name.includes("mubi")) {
     return search("https://mubi.com/en/search?q=", title);
   }
+  if (name.includes("telia play")) {
+    return tld === "fi"
+      ? "https://www.teliaplay.fi/"
+      : "https://www.teliaplay.se/";
+  }
   if (name.includes("tele2")) {
     return "https://www.tele2play.se/";
   }
   if (name.includes("tv 2 play") || name.includes("tv2 play")) {
     return "https://play.tv2.no/";
+  }
+  if (name.includes("tv 2") || name.includes("tv2")) {
+    return "https://www.tv2.dk/";
+  }
+  if (name.includes("tv4")) {
+    return "https://www.tv4play.se/";
   }
   if (name.includes("elisa")) {
     return "https://www.elisaviihde.fi/";
@@ -88,6 +100,69 @@ export function providerFallbackLink(
     return lang
       ? `https://www.cineasterna.com/${lang}/`
       : "https://www.cineasterna.com/";
+  }
+  if (name.includes("ruutu")) {
+    return "https://www.ruutu.fi/";
+  }
+  if (name.includes("mtv")) {
+    return "https://www.mtv.fi/";
+  }
+  if (name.includes("viddla")) {
+    return "https://www.viddla.fi/";
+  }
+  if (name.includes("nordisk film")) {
+    return "https://nordiskfilmplus.dk/";
+  }
+  if (name.includes("drtv")) {
+    return "https://www.dr.dk/drtv";
+  }
+  if (name.includes("yle")) {
+    return "https://areena.yle.fi/";
+  }
+  if (name.includes("nrk")) {
+    return "https://tv.nrk.no/";
+  }
+  if (name.includes("ruv")) {
+    return "https://www.ruv.is/";
+  }
+  if (name.includes("svt")) {
+    return "https://www.svtplay.se/";
+  }
+  if (name.includes("bloodstream")) {
+    return "https://www.bloodstream.is/";
+  }
+  if (name.includes("eye film")) {
+    return "https://www.eyefilm.nl/";
+  }
+  if (name.includes("kocowa")) {
+    return "https://www.kocowa.com/";
+  }
+  if (name.includes("cultpix")) {
+    return "https://www.cultpix.com/";
+  }
+  if (name.includes("artiflix")) {
+    return "https://www.artiflix.com/";
+  }
+  if (name.includes("ivi")) {
+    return "https://www.ivi.tv/";
+  }
+  if (name.includes("youtube")) {
+    return "https://www.youtube.com/premium";
+  }
+  if (name.includes("wow presents")) {
+    return "https://www.wowpresentsplus.com/";
+  }
+  if (name.includes("public domain")) {
+    return "https://publicdomainmovies.net/";
+  }
+  if (name.includes("curiosity")) {
+    return "https://curiositystream.com/";
+  }
+  if (name.includes("iwant")) {
+    return "https://www.iwanttfc.com/";
+  }
+  if (name.includes("shahid")) {
+    return "https://shahid.mbc.net/";
   }
   if (name.includes("pluto")) {
     return search("https://pluto.tv/en/search?q=", title);

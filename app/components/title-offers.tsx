@@ -1,6 +1,7 @@
 import { EyeSlash } from "@phosphor-icons/react/dist/ssr";
 import { cn } from "cn";
 import { isFallbackOfferLink } from "~/lib/offer-link";
+import { providerFallbackLink } from "~/lib/provider-fallback";
 import { ProviderChip } from "~/components/provider-chip";
 import { useProfile } from "~/components/profile-provider";
 import type { OfferRow } from "~/server/queries.server";
@@ -13,7 +14,15 @@ const OFFER_GROUPS = [
   { key: "buy", label: "Buy" },
 ] as const;
 
-export function TitleOffers({ offers }: { offers: readonly OfferRow[] }) {
+export function TitleOffers({
+  offers,
+  titleName,
+  region,
+}: {
+  offers: readonly OfferRow[];
+  titleName: string;
+  region: string;
+}) {
   const { state, hydrated } = useProfile();
   const selected = new Set(state.services);
   const hasSelected = hydrated && selected.size > 0;
@@ -45,7 +54,11 @@ export function TitleOffers({ offers }: { offers: readonly OfferRow[] }) {
                 const href =
                   offer.link && !isFallbackOfferLink(offer.link)
                     ? offer.link
-                    : null;
+                    : providerFallbackLink(
+                        offer.providerName,
+                        region,
+                        titleName,
+                      );
 
                 const content = (
                   <>

@@ -9,7 +9,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { d1Apply, d1Query } from "./lib/d1";
 import { justwatchLinks } from "./lib/justwatch";
-import { providerFallbackLink } from "./lib/provider-fallback";
+import { providerFallbackLink } from "../app/lib/provider-fallback";
 
 type Kind = "movie" | "series";
 
